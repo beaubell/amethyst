@@ -9,4 +9,8 @@ amethyst-gl:
             roll: [0, 0]
             yaw: [0, 2]
             throttle: [0, 3]
+    # Runtime to draw with, opengl or vulkan.  Uses opengl when it's available by default.
+    #graphics: vulkan
+    # Runtime to integrate with: auto, cpu, opencl or vulkan
+    #compute: auto
     scene: Startup

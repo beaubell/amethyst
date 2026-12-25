@@ -95,6 +95,15 @@ ShaderProgram::UniformHDL ShaderProgram::GetUniformLocation(const std::string &u
     return attrib_hdl;
 }
 
+void ShaderProgram::bindUniformBlock(const std::string &block, unsigned int binding)
+{
+    const GLuint index = glGetUniformBlockIndex(_program_hdl, block.c_str());
+    if (index == GL_INVALID_INDEX)
+        throw std::runtime_error("Shaders don't use the uniform block \"" + block + "\".  Shaders in " + Global.dir_shaders +
+                                 " replace the builtin ones, and may be out of date.");
+    glUniformBlockBinding(_program_hdl, index, binding);
+}
+
 void ShaderProgram::UniformMatrix4f(ShaderProgram::UniformHDL hdl, const glm::mat4 &mat4in)
 {
     if (GetActiveShader() != _program_hdl) {

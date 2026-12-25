@@ -34,7 +34,7 @@ class Server
     explicit Server(const std::string& address, const std::string& port,
         const std::string& file_root);
 
-    /// Run the server's io_service loop.
+    /// Run the server's io_context loop.
     void run();
 
     /// Stop the server.
@@ -48,8 +48,8 @@ class Server
     /// Handle a request to stop the server.
     void handle_stop();
 
-    /// The io_service used to perform asynchronous operations.
-    boost::asio::io_service io_service_;
+    /// The io_context used to perform asynchronous operations.
+    boost::asio::io_context io_context_;
 
     /// Acceptor used to listen for incoming connections.
     boost::asio::ip::tcp::acceptor acceptorV4_;

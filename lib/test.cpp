@@ -183,16 +183,12 @@ return true;
 }
 
 
-void test_rk4(ConsoleIO& io)
+void test_solarsystem(Universe& universe)
 {
-  cl_init();
-
   Object::sptr a = std::make_shared<Object>();
   Object::sptr b = std::make_shared<Object>();
   Object::sptr c = std::make_shared<Object>();
   Object::sptr d = std::make_shared<Object>();
-
-  Universe universe;
 
   universe.object_add(a);
   universe.object_add(b);
@@ -213,21 +209,20 @@ void test_rk4(ConsoleIO& io)
   d->name = "Object 4 (L1 Test Probe)";
   d->mass = 1;
   placement_L1(*a, *b, *d);
+}
+
+
+void test_rk4(ConsoleIO& io, ComputeRuntime runtime)
+{
+  Universe universe;
+  test_solarsystem(universe);
 
   io.out << "Size of Universe: " << universe.object_count() << '\n';
 
-  universe.cl_setup();
-  universe.cl_copytogpu();
-  universe.cl_integrate();
+  universe.compute_setup(runtime);
+  universe.compute_integrate();
 
-  //universe.cl_load_history("history_dump.h5");
-  universe.cl_save_history("history_dump1.h5");
-
-  universe.object_del(a);
-  universe.object_del(b);
-  universe.object_del(c);
-  universe.object_del(d);
-
+  universe.history_save("history_dump1.h5");
 }
 
 } // namespace lib

@@ -6,7 +6,6 @@
  2016-2020 Beau V.C. Bellamy (bellamy.beau@gmail.com)
  ***********************************************************************/
 
-#include "opengl.h"
 #include "hud_objectnames.h"
 #include "global.h"
 #include "lib/physics.h"
@@ -21,9 +20,8 @@
 namespace amethyst {
 namespace client {
 
-HUDObjectNames::HUDObjectNames(ftgl::FTFont &font, ShaderProgramFont::sptr textshader)
- : font_(font),
-   textshader_(textshader)
+HUDObjectNames::HUDObjectNames(const Font &font)
+ : font_(font)
 {
     update();
 }
@@ -106,7 +104,7 @@ void HUDObjectNames::update()
         // Add Label
         if (!found)
         {
-            auto labeltext = std::make_shared<UI_TextBox>(font_, textshader_);
+            auto labeltext = std::make_shared<UI_TextBox>(font_);
             labeltext->setText(obj->name);
             objectlabels_.emplace_front(obj, labeltext);
 

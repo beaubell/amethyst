@@ -1,40 +1,47 @@
+#version 330
+#extension GL_ARB_separate_shader_objects : enable
+#extension GL_ARB_shading_language_420pack : enable
 
-#version 110 
-uniform sampler2DRect tex;
-uniform float data_min;
-uniform float data_max;
+// Built for both OpenGL and Vulkan.  The uniforms match ColormapUniforms in renderer.h.
 
-void main() {
-   vec4 texel = texture2DRect(tex,gl_TexCoord[0].st);
-   vec4 color;
+#ifdef VULKAN
+layout(std140, set = 0, binding = 0)
+#else
+layout(std140)
+#endif
+uniform Draw {
+    mat4  mvp;
+    float data_min;
+    float data_max;
+};
 
-   // Just take the red, since that contains our data.
-   float sample = texel.r;
+#ifdef VULKAN
+layout(set = 1, binding = 0)
+#endif
+uniform sampler2D baseTex;
 
-   // Convert to log scaling, I do it here in the shader so that data smoothing performed by texture2D can be done on the linear data.
-   float db = log(sample);
-   //float db = sample;
+layout(location = 0) in vec2 TexCoord;
 
-   //float expmin = exp(data_min);
-   //float expmax = exp(data_max);
+layout(location = 0) out vec4 FragColor;
 
-   float expmin = data_min;
-   float expmax = data_max;
+void main()
+{
+    // The bounds are on a log scale, while the texture holds linear data so that it can be filtered
+    float db = log(texture(baseTex, TexCoord).r);
 
-   // Normalize sample to be between min and max values
-   float i = (db-expmin)/(expmax-expmin);
+    // Normalize to be between min and max values
+    float i = clamp((db - data_min)/(data_max - data_min), 0.0, 1.0);
 
-   // Assign colors
-   if (i < 0.25 )
-      color = max(vec4(0.0,0.0,i * 4.0,1.0),0.0);
-   else if (i < 0.5 )
-      color = vec4(0.0,(i-0.25)* 4.0,1.0,1.0);
-   else if (i < 0.75 )
-       color = vec4((i-0.50)* 4.0,1.0,1.0-(i-0.50)* 4.0,1.0);
-   else
-       color = min(vec4(1.0,1.0-(i-0.75)* 4.0,0.0,1.0),1.0);
+    // Black, blue, cyan, yellow, red
+    vec3 color;
+    if (i < 0.25)
+        color = vec3(0.0, 0.0, i*4.0);
+    else if (i < 0.5)
+        color = vec3(0.0, (i - 0.25)*4.0, 1.0);
+    else if (i < 0.75)
+        color = vec3((i - 0.50)*4.0, 1.0, 1.0 - (i - 0.50)*4.0);
+    else
+        color = vec3(1.0, 1.0 - (i - 0.75)*4.0, 0.0);
 
-   gl_FragColor = color;
-   //gl_FragColor = vec4(sample,g,b,a);
+    FragColor = vec4(color, 1.0);
 }
-

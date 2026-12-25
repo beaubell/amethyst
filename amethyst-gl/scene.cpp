@@ -16,7 +16,6 @@
 #include "lib/ship.h"
 
 #include "global.h"
-#include "opengl.h"
 #include "stars.h"
 #include "hud.h"
 #include "model.h"

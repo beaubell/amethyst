@@ -8,7 +8,6 @@
  ***********************************************************************/
 
 #include "hud_widget.h"
-#include "shaderprog_uifont.h"
 
 #include "lib/object.h"
 #include "ui_textbox.h"
@@ -25,14 +24,13 @@ class HUDObjectNames : public HUDWidget
   public:
     typedef std::tuple<lib::Object::wptr, UI_TextBox::sptr> ObjectLabel;
 
-    HUDObjectNames(ftgl::FTFont &font, ShaderProgramFont::sptr textshader);
+    explicit HUDObjectNames(const Font &font);
     virtual ~HUDObjectNames(){};
     virtual void render(const Camera& camera, const Eye eye = Eye::MONO);
     virtual void update();
 
   private:
-    ftgl::FTFont &font_;
-    ShaderProgramFont::sptr textshader_;
+    const Font &font_;
     std::forward_list<ObjectLabel> objectlabels_;
 };
 

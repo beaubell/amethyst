@@ -38,7 +38,7 @@ UIW_FPS::UIW_FPS(UI &ui)
       frames(0),
       benchmark(0),
       fps(0.0f),
-      _tbfps(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader))
+      _tbfps(std::make_shared<UI_TextBox>(ui.get_font()))
 {
   setPosition(glm::vec2(10.0f, -10.0f));
 

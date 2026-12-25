@@ -1,0 +1,25 @@
+#version 460
+#include "common.glsl"
+
+// Final weighted average of the RK4 algorithm, over both positions and velocities
+
+layout(local_size_x = 64) in;
+
+layout(push_constant) uniform Push
+{
+    Vectors state;
+    Vectors k1;
+    Vectors k2;
+    Vectors k3;
+    Vectors k4;
+    uint    count;
+};
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= count)
+        return;
+
+    state.v[i] += (k1.v[i] + 2.0LF*k2.v[i] + 2.0LF*k3.v[i] + k4.v[i]) / 6.0LF;
+}

@@ -9,6 +9,7 @@
  2006-2020 Beau V.C. Bellamy (bellamy.beau@gmail.com)
  ***********************************************************************/
 
+#include "compute.h"
 #include "console_io.h"
 
 namespace amethyst::lib {
@@ -22,7 +23,9 @@ namespace amethyst::lib {
   void info_variable_size(ConsoleIO& io);
   
   bool test_units(ConsoleIO& io, bool quiet, bool debug);
-  void test_rk4(ConsoleIO& io);
+  /// Add the Sun, Earth, Moon, and a probe at L1.
+  void test_solarsystem(class Universe& universe);
+  void test_rk4(ConsoleIO& io, ComputeRuntime runtime);
 
 } // namespace amethyst::lib
 

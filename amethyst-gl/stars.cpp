@@ -7,23 +7,20 @@
  ***********************************************************************/
 
 #include "stars.h"
-#include "opengl.h"
 #include "global.h"
 
 #include "lib/physics.h"
-#include "shaderprog.h"
+#include "renderer.h"
 
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
-#include <glm/gtc/type_ptr.hpp>
 
 #include <errno.h>  //
 #include <iostream>
 #include <string>
 #include <cmath>
-
-DECLARE_RESOURCE(amethyst_gl_shaders_baseline_vert);
-DECLARE_RESOURCE(amethyst_gl_shaders_baseline_frag);
+#include <memory>
+#include <vector>
 
 namespace amethyst {
 namespace client {
@@ -43,42 +40,10 @@ typedef struct
     float alpha;
 } _star_data;
 
-typedef struct
-{
-    GLfloat x;
-    GLfloat y;
-    GLfloat z;
-    GLfloat w;
-} _star_vertex;
-
-typedef struct
-{
-    GLfloat r;
-    GLfloat g;
-    GLfloat b;
-    GLfloat a;
-} _star_color;
-
 // Storage object for starlist
-_star_data   *star;
-_star_vertex *star_vertex;
-_star_color  *star_color;
+static std::unique_ptr<Mesh> star_mesh;
 
-unsigned int  entries;
-
-// Shader Program Location
-ShaderProgram::sptr star_shader;
-
-// Vertex Attribute Locations
-ShaderProgram::AttribHDL vertexLoc, colorLoc;
-
-// Uniform variable Locations
-ShaderProgram::UniformHDL projMatrixLoc, viewMatrixLoc;
-
-// Vertex Array Objects Identifiers
-GLuint vao[1];
-
-static GLfloat spectral_class[7][4] =
+static const float spectral_class[7][4] =
 {   {'O',0.61,0.69,1.00}, // 30,000 - 60,000 K - Blue
     {'B',0.67,0.74,1.00},
     {'A',0.80,0.83,1.00},
@@ -91,6 +56,7 @@ static GLfloat spectral_class[7][4] =
 void stars_load(const Resource &res)
 {
     float V, BV;
+    unsigned int entries = 0;
 
     auto sptr = res.getIStreamPtr();
 
@@ -99,7 +65,7 @@ void stars_load(const Resource &res)
 
     sscanf(line.c_str(), "%d\n", &entries);
 
-    star = new _star_data[entries] ;
+    std::vector<_star_data> star(entries);
 
     unsigned int i;
 
@@ -138,86 +104,35 @@ void stars_load(const Resource &res)
     printf("Loaded %d stars from file: %s\n", entries, res.name().c_str());
 
     //Create Display List
-    star_vertex = new _star_vertex[entries];
-    star_color = new _star_color[entries];
-
-    Cartesian_Vector temp;
+    std::vector<glm::vec4> star_vertex(entries);
+    std::vector<glm::vec4> star_color(entries);
 
     for (unsigned int i = 0; i<entries; i++)
     {
-        temp = lib::phys_alias_transform (Spherical_Vector(star[i].ra*M_PI/180.0, (star[i].de + 90.0)*M_PI/180.0, 10000.0));
+        const Cartesian_Vector temp = lib::phys_alias_transform (Spherical_Vector(star[i].ra*M_PI/180.0, (star[i].de + 90.0)*M_PI/180.0, 10000.0));
 
-        star_color[i].r = spectral_class[star[i].type][1];
-        star_color[i].g = spectral_class[star[i].type][2];
-        star_color[i].b = spectral_class[star[i].type][3];
-        star_color[i].a = star[i].alpha;
-
-        star_vertex[i].x = (float)temp.x;
-        star_vertex[i].y = (float)temp.y;
-        star_vertex[i].z = (float)temp.z;
-        star_vertex[i].w = 1.0;
+        const float *color = spectral_class[star[i].type];
+        star_color[i] = glm::vec4(color[1], color[2], color[3], star[i].alpha);
+        star_vertex[i] = glm::vec4(temp.x, temp.y, temp.z, 1.0);
     }
 
-    // Setup Shaders;
-    star_shader = std::make_shared<ShaderProgram>(LOAD_RESOURCE(amethyst_gl_shaders_baseline_vert, Global.dir_shaders, "baseline.vert"),
-                  LOAD_RESOURCE(amethyst_gl_shaders_baseline_frag, Global.dir_shaders, "baseline.frag"));
-
-    vertexLoc = star_shader->GetAttribLocation("positionData");
-    colorLoc  = star_shader->GetAttribLocation("colorData");
-    projMatrixLoc = star_shader->GetUniformLocation("projMatrix");
-    viewMatrixLoc = star_shader->GetUniformLocation("viewMatrix");
-
-    //glBindFragDataLocation(star_shader_program, 0, "outputF");
-    std::cout << "vectexLoc:" << vertexLoc.value << ", colorLoc:" << colorLoc.value << std::endl;
-    std::cout << "projMatrixLoc:" << projMatrixLoc.value << ", viewMatrixLoc:" << viewMatrixLoc.value << std::endl;
-    GLuint buffers[2];
-
-    glGenVertexArrays(1, vao);
-
-    glBindVertexArray(vao[0]);
-
-    // Generate two slots for the vertex and color buffers
-    glGenBuffers(2, buffers);
-
-
-    glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(_star_vertex)*entries, star_vertex, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(vertexLoc.value);
-    glVertexAttribPointer(vertexLoc.value, 4, GL_FLOAT, 0, 0, 0);
-
-    // bind buffer for colors and copy data into buffer
-    glBindBuffer(GL_ARRAY_BUFFER, buffers[1]);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(_star_color)*entries, star_color, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(colorLoc.value);
-    glVertexAttribPointer(colorLoc.value, 4, GL_FLOAT, 0, 0, 0);
+    star_mesh = Global.renderer->create_mesh(Pipeline::Stars, {star_vertex, star_color});
 }
 
 
 void stars_free(void)
 {
-    delete[] star;
-    delete[] star_vertex;
-    delete[] star_color;
-    entries = 0;
-
-    star_shader = NULL;
+    star_mesh.reset();
 }
 
 
-void stars_render(const glm::mat4 &projMatrix, const glm::mat4 &viewMatrix)
+void stars_render(const glm::dmat4 &projMatrix, const glm::dmat4 &viewMatrix)
 {
-    glPointSize(2);
+    if (!star_mesh)
+        return;
 
-    glDisable(GL_DEPTH_TEST);
-
-    star_shader->use();
-    star_shader->UniformMatrix4f(projMatrixLoc, projMatrix);
-    star_shader->UniformMatrix4f(viewMatrixLoc, viewMatrix);
-
-    glBindVertexArray(vao[0]);
-    glDrawArrays(GL_POINTS, 0, entries);
-
-    glEnable(GL_DEPTH_TEST);
+    const StarUniforms uniforms = {Global.renderer->mvp(projMatrix, viewMatrix)};
+    Global.renderer->draw(Pipeline::Stars, Topology::Points, *star_mesh, uniforms);
 }
 
 } // namespace client

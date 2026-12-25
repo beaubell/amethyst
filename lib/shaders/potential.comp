@@ -1,0 +1,38 @@
+#version 460
+#include "common.glsl"
+
+// Gravitational potential magnitude, sum(G*m/r), at the center of each cell of a
+// quadrilateral.  Corners are given in order around the edge.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform Push
+{
+    Vectors state;
+    Doubles mass;
+    Vectors corners;
+    Floats  result;
+    double  g;
+    uint    objects;
+    uint    width;
+    uint    height;
+    uint    first_row;  // Large grids are split over several dispatches
+};
+
+void main()
+{
+    const uint x = gl_GlobalInvocationID.x;
+    const uint y = gl_GlobalInvocationID.y + first_row;
+    if (x >= width || y >= height)
+        return;
+
+    const double u = (double(x) + 0.5) / double(width);
+    const double v = (double(y) + 0.5) / double(height);
+    const dvec3  p = mix(mix(corners.v[0].xyz, corners.v[1].xyz, u), mix(corners.v[3].xyz, corners.v[2].xyz, u), v);
+
+    double sum = 0.0;
+    for (uint i = 0; i < objects; i++)
+        sum += g * mass.v[i] / distance(state.v[i].xyz, p);
+
+    result.v[y*width + x] = float(sum);
+}

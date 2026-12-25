@@ -51,15 +51,13 @@ class UIW_Log : public UI_Window
     std::vector<UI_TextBox::sptr> _logline;
     unsigned int  num_lines_;
     unsigned int  num_lines_log;
-    ShaderProgramFont::sptr fontshdr;
 };
 
 UIW_Log::UIW_Log(UI &ui)
     : UI_Window(ui, std::string("Message Log")),
       scroll_offset(0),
       num_lines_(10),
-      num_lines_log(0),
-      fontshdr(ui.uifont_shader)
+      num_lines_log(0)
 {
   setLines(num_lines_);
 
@@ -108,10 +106,10 @@ void UIW_Log::setLines(unsigned int  new_lines)
 
         for (unsigned int  i = _logline.size(); i < num_lines_; i++)
         {
-            UI_TextBox::sptr line = std::make_shared<UI_TextBox>(font, fontshdr);
+            UI_TextBox::sptr line = std::make_shared<UI_TextBox>(font);
             _logline.push_back(line);
             _logline[i]->setPosition(glm::vec2(5.0f, static_cast<float>(i)*line_height));
-            _logline[i]->setText(to_string(i));
+            _logline[i]->setText(std::to_string(i));
             addWidget(_logline[i]);
         }
     } 

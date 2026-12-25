@@ -6,29 +6,28 @@
  2016-2016 Beau V.C. Bellamy (beau@bellamy.beau@gmail.com)
  ***********************************************************************/
 
-#include "opengl.h"
 #include "hud_radial.h"
 #include "global.h"
 #include "lib/physics.h"
 #include "lib/utility.h"
-#include "scene.h"
-
-#include "shaderprog_hud.h"
 
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
 
+#include <array>
+#include <vector>
+
 namespace amethyst {
 namespace client {
 
-HUDRadial::HUDRadial(ShaderProgramHUD::sptr uishader)
- : hudshader_(uishader)
+HUDRadial::HUDRadial()
 {
   const unsigned int radials       = 365;
   const double       radial_length = 1e12;
 
-  float  radialvectors[radials + 3][2][3];
-  float  radialcolors[radials + 3][2][3];
+  // Lines that are not set collapse to a point at the origin
+  std::vector<std::array<glm::vec3, 2>> radialvectors(radials + 2);
+  std::vector<std::array<glm::vec3, 2>> radialcolors(radials + 2);
 
   double radial_angle = 2.0*M_PI/static_cast<double>(radials);
 
@@ -90,18 +89,8 @@ HUDRadial::HUDRadial(ShaderProgramHUD::sptr uishader)
 
   }
 
-  vao_.bind();
-  
-  buffer_[0].bind();
-  buffer_[0].data(sizeof(radialvectors), radialvectors, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(hudshader_->getVertexLoc());
-  glVertexAttribPointer(hudshader_->getVertexLoc(), 3, GL_FLOAT, 0, 0, 0);
+  lines_ = Global.renderer->create_mesh(Pipeline::Lines, {radialvectors, radialcolors});
 
-  buffer_[1].bind();
-  buffer_[1].data(sizeof(radialcolors), radialcolors, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(hudshader_->getVertexColorLoc());
-  glVertexAttribPointer(hudshader_->getVertexColorLoc(), 3, GL_FLOAT, 0, 0, 0);
-  
     /*
     std::stringstream temp;
     std::string temp2;
@@ -129,30 +118,23 @@ HUDRadial::~HUDRadial()
 
 void HUDRadial::render(const Camera& camera, const Eye eye)
 {
-  //DEPRECATED glEnable(GL_FOG);
-
-  Color FogCol(0.0f, 0.0f, 0.0f, 0.0f);
-
   // draw radials
   lib::Object::sptr sol = Global.universe.object_find("Sol");
 
   // Place "Sol" at the origin of radials
-  //if (sol)
+  if (sol)
   {
-    PVMatrix pvm = camera.getMatrii(eye);
-  
-    lib::Cartesian_Vector &reference = Global.obj_view->location;
-    lib::Cartesian_Vector temp = sol->location - reference;
-    glm::dmat4 m_temp = glm::translate(pvm.view, glm::dvec3(temp.x, temp.y, temp.z));
-  
-    hudshader_->use();
-    hudshader_->setProjM(pvm.proj);
-    hudshader_->setViewM(m_temp);
-    hudshader_->setFogColor(FogCol);
-    hudshader_->setFogStart(10.0f);
-    hudshader_->setFogEnd(camera.getDistance()*10.0);
-    vao_.bind();
-    glDrawArrays(GL_LINES, 0, 365*2+4);
+    const PVMatrix pvm = camera.getMatrii(eye);
+
+    const lib::Cartesian_Vector temp = sol->location - Global.obj_view->location;
+    const glm::dmat4 m_view = glm::translate(pvm.view, glm::dvec3(temp.x, temp.y, temp.z));
+
+    LineUniforms uniforms;
+    uniforms.mvp       = Global.renderer->mvp(pvm.proj, m_view);
+    uniforms.fog_color  = Color(0.0f, 0.0f, 0.0f, 0.0f);
+    uniforms.fog_start  = 10.0f;
+    uniforms.fog_end    = static_cast<float>(camera.getDistance()*10.0);
+    Global.renderer->draw(Pipeline::Lines, Topology::Lines, *lines_, uniforms);
   }
 
 }

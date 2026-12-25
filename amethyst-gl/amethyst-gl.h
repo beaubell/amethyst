@@ -16,11 +16,7 @@ namespace amethyst::client {
 #include "net.h"
 #include "ui.h"
 #include "input.h"
-#include "framebuffer.h"
-#include "renderbuffer.h"
-#include "texture.h"
-#include "bufferobj.h"
-#include "shaderprog.h"
+#include "renderer.h"
 #include "scene.h"
 
 #include "yaml-cpp/node/node.h"
@@ -34,14 +30,14 @@ namespace amethyst::client
 class Amethyst_GL
 {
   public:
-    using RenderFunc = void (const lib::Cartesian_Vector& reference);
+    using RenderFunc = void (const lib::Cartesian_Vector& reference, const PVMatrix& matrii);
 
     explicit Amethyst_GL(const std::string &path_root);
     virtual ~Amethyst_GL();
 
-    void setupFramebuffers(void);
     void main_loop(void);
-    void render   (void);
+    void render   (Screenshot* screenshot = nullptr);
+    void resize   (unsigned int width, unsigned int height);
 
     UI        ui;
     Input    *const input;
@@ -86,20 +82,6 @@ class Amethyst_GL
     bool stereo;
 
     Scene scene_;
-
-    //Framebuffers
-    FrameBuffer fbleft_;
-    FrameBuffer fbright_;
-    Texture2D   texleft_;
-    Texture2D   texright_;
-    RenderBuffer rbleft_;
-    RenderBuffer rbright_;
-    ShaderProgram fbshader_;
-
-    VertexArray vao_;
-    ArrayBuffer vob_;
-
-    ShaderProgram::UniformHDL shadereye_;
 };
 
 } // namespace amethyst::client

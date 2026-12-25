@@ -300,8 +300,7 @@ int Input::event_window(const SDL_WindowEvent &window)
         int h = window.data2;
         //SDL_SetVideoMode(w, h, 32, SDL_OPENGL |  SDL_RESIZABLE);
 
-        opengl_change_aspect(w, h);
-	context_.setupFramebuffers();
+        context_.resize(w, h);
     }
     return 0;
 }

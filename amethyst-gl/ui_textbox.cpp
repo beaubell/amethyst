@@ -1,14 +1,12 @@
 #include "ui_textbox.h"
-#include "glm/gtc/matrix_transform.hpp"
+#include "global.h"
 
 namespace amethyst {
 namespace client {
 
-UI_TextBox::UI_TextBox(ftgl::FTFont &font, ShaderProgramFont::sptr shader)
+UI_TextBox::UI_TextBox(const Font &font)
  :UI_Widget(),
-  _shaderptr(shader),
-  _font(font),
-  _titlehdl()
+  _font(font)
 {
 }
 
@@ -18,13 +16,11 @@ UI_TextBox::~UI_TextBox()
 
 void UI_TextBox::render(const TransMatrix& m_proj, const TransMatrix& m_view)
 {
-    _shaderptr->use();
-    _shaderptr->setProjM(m_proj);
-    _shaderptr->setViewM(m_view);
-    _shaderptr->setColorV4(Color(1.0f, 1.0f, 1.0f, 1.0f));
-    _shaderptr->setTexUnit(0);
+    FlatUniforms uniforms;
+    uniforms.mvp   = Global.renderer->mvp(m_proj, m_view);
+    uniforms.color = Color(1.0f, 1.0f, 1.0f, 1.0f);
 
-    _titlehdl.render();
+    Global.renderer->draw(Pipeline::Text, Topology::Triangles, {_geometry.positions, _geometry.texcoords}, uniforms, _font.texture());
 }
 
 void UI_TextBox::update()
@@ -33,10 +29,11 @@ void UI_TextBox::update()
 
 void UI_TextBox::setText(const std::string& newtext)
 {
+    if (newtext == _text)
+        return;
+
     _text = newtext;
-    _shaderptr->use();
-    _font.Compose(_text, _titlehdl);
-    _titlehdl.bind(_shaderptr->getHandle(), _shaderptr->getVertexLoc(), _shaderptr->getTexCoordLoc(), -1, -1);
+    _geometry = _font.layout(_text);
 }
 
 

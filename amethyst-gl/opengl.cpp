@@ -73,9 +73,6 @@ void opengl_setup(void)
       
     }
 
-    // Set aspect to default;
-    opengl_change_aspect(WIDTH, HEIGHT);
-
 }
 
 
@@ -87,9 +84,6 @@ void opengl_change_aspect(GLsizei w, GLsizei h)
         h = 1;
 
     glViewport(0, 0, w, h);
-
-    Global.screen_x = w;
-    Global.screen_y = h;
 
     // Black background
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f );
