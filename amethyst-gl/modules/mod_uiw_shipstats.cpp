@@ -38,15 +38,15 @@ static Amethyst_GL*            agl = NULL;
 
 UIW_Shipstat::UIW_Shipstat(UI &ui)
     : UI_Window(ui, std::string("Ship Stats")),
-      _tbLocHead(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbLocX(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbLocY(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbLocZ(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbAttHead(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbAttW(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbAttX(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbAttY(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-      _tbAttZ(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader))
+      _tbLocHead(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbLocX(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbLocY(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbLocZ(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbAttHead(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbAttW(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbAttX(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbAttY(std::make_shared<UI_TextBox>(ui.get_font())),
+      _tbAttZ(std::make_shared<UI_TextBox>(ui.get_font()))
       
 {
     setPosition(glm::vec2(10.0f, 10.0f));

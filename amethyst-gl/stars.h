@@ -19,7 +19,7 @@ namespace client {
 
 void stars_load(const lib::Resource& res);
 void stars_free(void);
-void stars_render(const glm::mat4 &projMatrix, const glm::mat4 &viewMatrix);
+void stars_render(const glm::dmat4 &projMatrix, const glm::dmat4 &viewMatrix);
 
 } // namespace client
 } // namespace amethyst

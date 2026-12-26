@@ -1,6 +1,7 @@
 
 cmrc_add_resource_library(libamethyst_cl ALIAS amrc::cl NAMESPACE cl
   histdist.cl
+  potential.cl
   rk4_copy3d.cl
   rk4_copyrot.cl
   rk4_finalsum.cl
@@ -16,7 +17,8 @@ set_property(TARGET libamethyst_cl PROPERTY
 )
 
 add_library(libamethyst
-  cl.cpp
+  compute.cpp
+  compute_cpu.cpp
   console.cpp
   console_io.cpp
   console_menu.cpp
@@ -25,7 +27,6 @@ add_library(libamethyst
   matrix.cpp
   net.cpp
   object.cpp
-  object_group.cpp
   orientation.cpp
   physics.cpp
   rendermodel.cpp
@@ -39,10 +40,28 @@ add_library(libamethyst
 
 set_property(TARGET libamethyst PROPERTY POSITION_INDEPENDENT_CODE ON)
 
+if( AMETHYST_HAVE_OPENCL )
+  target_sources(libamethyst PRIVATE cl.cpp compute_opencl.cpp object_group.cpp)
+  target_compile_definitions(libamethyst PUBLIC AMETHYST_HAVE_OPENCL)
+  target_link_libraries(libamethyst PUBLIC OpenCL::OpenCL)
+endif()
+
+if( AMETHYST_HAVE_VULKAN )
+  target_sources(libamethyst PRIVATE vulkan.cpp compute_vulkan.cpp)
+  target_vulkan_shaders(libamethyst
+    shaders/hist_dist.comp
+    shaders/hist_store.comp
+    shaders/potential.comp
+    shaders/rk4_deriv.comp
+    shaders/rk4_final.comp
+    shaders/rk4_sum.comp
+  )
+  target_compile_definitions(libamethyst PUBLIC AMETHYST_HAVE_VULKAN)
+  target_link_libraries(libamethyst PUBLIC Vulkan::Vulkan)
+endif()
+
 target_link_libraries(libamethyst
   PUBLIC
-    Vulkan::Vulkan
-    OpenCL::OpenCL
     glm::glm
     Threads::Threads
     Microsoft.GSL::GSL
@@ -65,9 +84,6 @@ target_link_libraries(libamethyst
     Boost::date_time
     Boost::filesystem
     Boost::iostreams
-    Vulkan::Vulkan
-    OpenCL::OpenCL
-    OpenGL::GLX
     ${HDF5_LIBRARIES}
     ${ZLIB_LIBRARY}
 )

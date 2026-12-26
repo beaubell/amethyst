@@ -1,15 +1,10 @@
 #include "cl.h"
+#include "physics.h"
 #include "resource.h"
 
-#include "CL/cl_gl.h"
-
-#if defined(WIN32) || defined(_WIN32) || defined(__WIN32) && !defined(__CYGWIN__)
-//
-#else
-#include <GL/glx.h>
-#endif
-
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
 
 bool Amethyst_Verbose = true;
 
@@ -17,141 +12,83 @@ namespace amethyst::lib {
 
 /// Constants
 static const std::string SectionName("Amethyst OpenCL");
-static const std::string ProcessVersion("0.1");
-static const std::string ProcessString("OpenCL Processing Routines");
 
 /// OpenCL Global State
-std::vector<cl::Platform> cl_platforms;
 std::vector<cl::Device> cl_devices;
 cl::Context amethyst_cl_context;
 
 
-
 void cl_init()
 {
+    if (amethyst_cl_context())
+        return;
 
-   try
+    std::vector<cl::Platform> platforms;
+    try
     {
-        cl::Platform::get(&cl_platforms);
-
-        std::cout << SectionName << ": # OpenCL of platforms detected: " << cl_platforms.size() << std::endl;
-
-        for(unsigned int i = 0; i < cl_platforms.size(); i++)
-        {
-            if (Amethyst_Verbose)
-            {
-                std::cout << SectionName << ": Platform[" << i << "] Vendor     : " << cl_platforms[i].getInfo<CL_PLATFORM_VENDOR>() << std::endl;
-                std::cout << SectionName << ": Platform[" << i << "] Name       : " << cl_platforms[i].getInfo<CL_PLATFORM_NAME>() << std::endl;
-                std::cout << SectionName << ": Platform[" << i << "] Version    : " << cl_platforms[i].getInfo<CL_PLATFORM_VERSION>() << std::endl;
-                std::cout << SectionName << ": Platform[" << i << "] Extensions : " << cl_platforms[i].getInfo<CL_PLATFORM_EXTENSIONS>() << std::endl;
-            }
-        }
-
-        /// Get OpenGL context sharing here!
-        // Attempt to get OpenGL Context
-        #ifdef __APPLE__
-        cl_context_properties props[] =
-        {
-          CL_CONTEXT_PROPERTY_USE_CGL_SHAREGROUP_APPLE, (cl_context_properties)kCGLShareGroup,
-          0
-        };
-        try{
-            std::cout << SectionName << ": Attempting to attach to CGL context." << std::endl;
-            context = cl::Context(props);
-            std::cout << SectionName << ": OpenGL integration successful." << std::endl;
-        }
-        catch (cl::Error er) {
-            std::cout << SectionName << ": Warning! Failed to attach to CGL context (" << er.what() << ")" << std::endl;
-            std::cout << SectionName << ": Creating context without OpenGL integration." << std::endl;
-            cl_context_properties props_noGPU[] =
-            {
-                CL_CONTEXT_PLATFORM, (cl_context_properties)(cl_platforms[0])(),
-                0
-            };
-            amethyst_cl_context = cl::Context(CL_DEVICE_TYPE_GPU, props_noGPU);
-        }
-        #endif 
-        #if defined(WIN32) || defined(_WIN32) || defined(__WIN32) && !defined(__CYGWIN__)
-        cl_context_properties props[] =
-        {
-            CL_GL_CONTEXT_KHR, (cl_context_properties)wglGetCurrentContext(),
-            CL_WGL_HDC_KHR, (cl_context_properties)wglGetCurrentDC(),
-            CL_CONTEXT_PLATFORM, (cl_context_properties)(cl_platforms[0])(),
-            0
-        };
-        try{
-          std::cout << SectionName << ": Attempting to attach to WGL context." << std::endl;
-          amethyst_cl_context = cl::Context(CL_DEVICE_TYPE_GPU, props);
-          std::cout << SectionName << ": OpenGL integration successful." << std::endl;
-        }
-        catch (cl::Error er) {
-            std::cout << SectionName << ": Warning! Failed to attach to WGL context (" << er.what() << ")" << std::endl;
-            std::cout << SectionName << ": Creating context without OpenGL integration." << std::endl;
-            cl_context_properties props_noGPU[] =
-            {
-                CL_CONTEXT_PLATFORM, (cl_context_properties)(cl_platforms[0])(),
-                0
-            };
-            amethyst_cl_context = cl::Context(CL_DEVICE_TYPE_GPU, props_noGPU);
-        }
-        #else
-        cl_context_properties props[] =
-        {
-            CL_GL_CONTEXT_KHR, (cl_context_properties)glXGetCurrentContext(),
-            CL_GLX_DISPLAY_KHR, (cl_context_properties)glXGetCurrentDisplay(),
-            CL_CONTEXT_PLATFORM, (cl_context_properties)(cl_context_properties)(cl_platforms[0])(),
-            0
-        };
-         try{
-            std::cout << SectionName << ": Attempting to attach to GLX context." << std::endl;
-            amethyst_cl_context = cl::Context(CL_DEVICE_TYPE_GPU, props);
-            std::cout << SectionName << ": OpenGL integration successful." << std::endl;
-        }
-        catch (cl::Error& er) {
-            std::cout << SectionName << ": Warning! Failed to attach to GLX context (" << er.what() << ")" << std::endl;
-            std::cout << SectionName << ": Creating context without OpenGL integration." << std::endl;
-            cl_context_properties props_noGPU[] =
-            {
-                CL_CONTEXT_PLATFORM, (cl_context_properties)(cl_platforms[0])(),
-                0
-            };
-            amethyst_cl_context = cl::Context(CL_DEVICE_TYPE_GPU, props_noGPU);
-        }
-        #endif
-
-        cl_devices = amethyst_cl_context.getInfo<CL_CONTEXT_DEVICES>();
-
-        std::cout << SectionName << ": Devices detected in context[0]: " << cl_devices.size() << std::endl;
-
-        for(unsigned int i = 0; i < cl_devices.size(); i++)
-        {
-            if (Amethyst_Verbose)
-            {
-                std::cout << SectionName << ": Device[" << i << "] Vendor        : " << cl_devices[i].getInfo<CL_DEVICE_VENDOR>() << std::endl;
-                std::cout << SectionName << ": Device[" << i << "] Name          : " << cl_devices[i].getInfo<CL_DEVICE_NAME>() << std::endl;
-                std::cout << SectionName << ": Device[" << i << "] Version       : " << cl_devices[i].getInfo<CL_DEVICE_VERSION>() << std::endl;
-                std::cout << SectionName << ": Device[" << i << "] Extensions    : " << cl_devices[i].getInfo<CL_DEVICE_EXTENSIONS>() << std::endl;
-                std::cout << SectionName << ": Device[" << i << "] Clock Freq    : " << cl_devices[i].getInfo<CL_DEVICE_MAX_CLOCK_FREQUENCY>() << std::endl;
-                std::cout << SectionName << ": Device[" << i << "] Compute Units : " << cl_devices[i].getInfo<CL_DEVICE_MAX_COMPUTE_UNITS>() << std::endl;
-            }
-        }
-
-        std::cout << SectionName << ": " << cl_devices.size() << " device[s] initialized." << std::endl;
-
-        //std::cout << SectionName << ": Loading Kernels..." << std::endl;
-        //decode_cl_load_kernels();
-        //std::cout << SectionName << ": Kernels loaded." << std::endl;
-
+        cl::Platform::get(&platforms);
     }
-    catch(...)
+    catch (const cl::Error&)
     {
-        std::cout << SectionName << ": Initialization Failed!" << std::endl;
-        //return 0;
+        // The ICD loader reports having no platforms as an error (CL_PLATFORM_NOT_FOUND_KHR).
     }
 
-    //cl_context[0].get
-    // Return the number of OpenCL devices discovered
-    //return muir_cl_devices.size();
+    std::cout << SectionName << ": # OpenCL of platforms detected: " << platforms.size() << std::endl;
+
+    // The simulation is entirely double precision, so a device without it is of no use.
+    cl::Device best;
+    bool       best_is_gpu = false;
+    unsigned int rejected  = 0;
+
+    for (const auto& platform : platforms)
+    {
+        if (Amethyst_Verbose)
+            std::cout << SectionName << ": Platform " << platform.getInfo<CL_PLATFORM_NAME>()
+                      << " (" << platform.getInfo<CL_PLATFORM_VENDOR>() << ") "
+                      << platform.getInfo<CL_PLATFORM_VERSION>() << std::endl;
+
+        std::vector<cl::Device> devices;
+        try
+        {
+            platform.getDevices(CL_DEVICE_TYPE_ALL, &devices);
+        }
+        catch (const cl::Error&)
+        {
+            continue;  // CL_DEVICE_NOT_FOUND
+        }
+
+        for (const auto& device : devices)
+        {
+            const bool fp64 = device.getInfo<CL_DEVICE_DOUBLE_FP_CONFIG>() != 0;
+            const bool gpu  = (device.getInfo<CL_DEVICE_TYPE>() & CL_DEVICE_TYPE_GPU) != 0;
+
+            if (Amethyst_Verbose)
+                std::cout << SectionName << ":   Device " << device.getInfo<CL_DEVICE_NAME>()
+                          << ", compute units: " << device.getInfo<CL_DEVICE_MAX_COMPUTE_UNITS>()
+                          << ", double precision: " << (fp64 ? "yes" : "no") << std::endl;
+
+            if (!fp64)
+            {
+                rejected++;
+                continue;
+            }
+
+            if (!best() || (gpu && !best_is_gpu))
+            {
+                best = device;
+                best_is_gpu = gpu;
+            }
+        }
+    }
+
+    if (!best())
+        throw std::runtime_error(rejected ? "No OpenCL device supports double precision (Mesa rusticl needs RUSTICL_FEATURES=fp64)"
+                                          : "No OpenCL devices found (Mesa rusticl needs RUSTICL_ENABLE=<driver>)");
+
+    amethyst_cl_context = cl::Context(best);
+    cl_devices = {best};
+
+    std::cout << SectionName << ": Using " << best.getInfo<CL_DEVICE_NAME>() << std::endl;
 }
 
 // Helper function to get error string
@@ -236,26 +173,25 @@ const char* oclErrorString(cl_int error)
 
 cl::Kernel cl_loadkernel ( const Resource& res, const std::string& mainfn )
 {
-  // Load cl Kernel source from file
-  const std::string cl_source = res.to_str();
+  cl::Program program(amethyst_cl_context, res.to_str());
 
-  std::cout << cl_source << std::endl;
-  //cl::Program::Sources source = cl::Program::Sources(1, std::make_pair (cl_source.c_str(), cl_source.size()-1));
-  cl::Program program = cl::Program(lib::amethyst_cl_context, cl_source);
+  // The kernels must integrate with the same constant that the library places orbits with.
+  std::ostringstream options;
+  options.precision(17);
+  options << "-DBIG_G=" << std::scientific << G;
 
-  // Compile CL Kernel
   try {
-    program.build(lib::cl_devices);
+    program.build(cl_devices, options.str().c_str());
   }
-  catch(...)
+  catch(const cl::Error&)
   {
-    std::cout << "Build_log: " << program.getBuildInfo<CL_PROGRAM_BUILD_LOG>(lib::cl_devices[0]);
-    throw;
+    throw std::runtime_error("Failed to build " + res.name() + ": " + program.getBuildInfo<CL_PROGRAM_BUILD_LOG>(cl_devices[0]));
   }
 
-  /// FIXME XXX Log Warnings.
-  std::cout << "Build_log: " << program.getBuildInfo<CL_PROGRAM_BUILD_LOG>(lib::cl_devices[0]);
-  
+  const auto log = program.getBuildInfo<CL_PROGRAM_BUILD_LOG>(cl_devices[0]);
+  if (log.find_first_not_of(" \n\t\0") != std::string::npos)
+    std::cout << SectionName << ": " << res.name() << ": " << log << std::endl;
+
   return {program, mainfn.c_str()};
 }
 

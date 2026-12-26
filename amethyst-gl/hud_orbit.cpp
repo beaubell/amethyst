@@ -6,14 +6,10 @@
  2016-2016 Beau V.C. Bellamy (beau@bellamy.beau@gmail.com)
  ***********************************************************************/
 
-#include "opengl.h"
 #include "hud_orbit.h"
 #include "global.h"
 #include "lib/physics.h"
 #include "lib/utility.h"
-#include "scene.h"
-
-#include "shaderprog_hud.h"
 
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
@@ -21,62 +17,30 @@
 namespace amethyst {
 namespace client {
 
-HUDOrbit::HUDOrbit(ShaderProgramHUD::sptr uishader)
- : hudshader_(uishader),
-   orbitpoints_(1001)
+static std::unique_ptr<Mesh> create_circle(const double radius)
 {
-  const double radial_angle = 2.0*M_PI/static_cast<double>(orbitpoints_-1);
+  const unsigned int points = 1001;
+  const double radial_angle = 2.0*M_PI/static_cast<double>(points-1);
 
-  float earthorbit[orbitpoints_][3];
-  float earthorbitcol[orbitpoints_][3];
-  float moonorbit[orbitpoints_][3];
-  float moonorbitcol[orbitpoints_][3];
+  std::vector<glm::vec3> orbit;
+  for(unsigned int i = 0; i < points; i++)
+    orbit.emplace_back(cos(static_cast<double>(i)*radial_angle)*radius,
+                       sin(static_cast<double>(i)*radial_angle)*radius,
+                       0.0);
 
-  for(unsigned int i = 0; i < orbitpoints_; i++)
-  {
-    double massratio = 3.0035191795284299e-06;
-    double semi = 149.598e9;
-    double Re = semi * (1 - massratio);
-    earthorbit[i][0] = cos(static_cast<double>(i)*radial_angle)*Re;
-    earthorbit[i][1] = sin(static_cast<double>(i)*radial_angle)*Re;
-    earthorbit[i][2] = 0;
-    earthorbitcol[i][0] = 255.0;
-    earthorbitcol[i][1] = 255.0;
-    earthorbitcol[i][2] = 255.0;
+  // Bright enough to only fade out from far away
+  const std::vector<glm::vec3> colors(points, glm::vec3(255.0f, 255.0f, 255.0f));
 
-    moonorbit[i][0] = cos(static_cast<double>(i)*radial_angle)*384.400e6;
-    moonorbit[i][1] = sin(static_cast<double>(i)*radial_angle)*384.400e6;
-    moonorbit[i][2] = 0;
-    moonorbitcol[i][0] = 255.0;
-    moonorbitcol[i][1] = 255.0;
-    moonorbitcol[i][2] = 255.0;
+  return Global.renderer->create_mesh(Pipeline::Lines, {orbit, colors});
+}
 
-  }
-  
-  vao_[0].bind();
-  
-  buffer_[0].bind();
-  buffer_[0].data(sizeof(earthorbit), earthorbit, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(hudshader_->getVertexLoc());
-  glVertexAttribPointer(hudshader_->getVertexLoc(), 3, GL_FLOAT, 0, 0, 0);
+HUDOrbit::HUDOrbit()
+{
+  const double massratio = 3.0035191795284299e-06;
+  const double semi = 149.598e9;
 
-  buffer_[1].bind();
-  buffer_[1].data(sizeof(earthorbitcol), earthorbitcol, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(hudshader_->getVertexColorLoc());
-  glVertexAttribPointer(hudshader_->getVertexColorLoc(), 3, GL_FLOAT, 0, 0, 0);
-  
-  vao_[1].bind();
-  
-  buffer_[2].bind();
-  buffer_[2].data(sizeof(moonorbit), moonorbit, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(hudshader_->getVertexLoc());
-  glVertexAttribPointer(hudshader_->getVertexLoc(), 3, GL_FLOAT, 0, 0, 0);
-
-  buffer_[3].bind();
-  buffer_[3].data(sizeof(moonorbitcol), moonorbitcol, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(hudshader_->getVertexColorLoc());
-  glVertexAttribPointer(hudshader_->getVertexColorLoc(), 3, GL_FLOAT, 0, 0, 0);
-  
+  earth_ = create_circle(semi * (1 - massratio));
+  moon_  = create_circle(384.400e6);
 }
 
 HUDOrbit::~HUDOrbit()
@@ -85,48 +49,28 @@ HUDOrbit::~HUDOrbit()
 
 void HUDOrbit::render(const Camera& camera, const Eye eye)
 {
-  
-  Color FogCol(0.0f, 0.0f, 0.0f, 0.0f);
+  const PVMatrix pvm = camera.getMatrii(eye);
 
-  // Get Sol and Earth positions
-  lib::Object::sptr sol = Global.universe.object_find("Sol");
-  lib::Object::sptr earth = Global.universe.object_find("Earth");
-
-  PVMatrix pvm = camera.getMatrii(eye);
-
-  // Place "Sol" at the origin of radials
-  if (sol)
+  // Draw a circle around the named object
+  const auto render_around = [&](const char* name, const Mesh& circle)
   {
-    lib::Cartesian_Vector &reference = Global.obj_view->location;
-    lib::Cartesian_Vector temp = sol->location - reference;
-    glm::dmat4 m_temp = glm::translate(pvm.view, glm::dvec3(temp.x, temp.y, temp.z));
-  
-    hudshader_->use();
-    hudshader_->setProjM(pvm.proj);
-    hudshader_->setViewM(m_temp);
-    hudshader_->setFogColor(FogCol);
-    hudshader_->setFogStart(10.0f);
-    hudshader_->setFogEnd(camera.getDistance()*10.0);
-    vao_[0].bind();
-    glDrawArrays(GL_LINE_STRIP, 0, orbitpoints_);
-  }
+    lib::Object::sptr center = Global.universe.object_find(name);
+    if (!center)
+      return;
 
-  if (earth)
-  {
-    lib::Cartesian_Vector &reference = Global.obj_view->location;
-    lib::Cartesian_Vector temp = earth->location - reference;
-    glm::dmat4 m_temp = glm::translate(pvm.view, glm::dvec3(temp.x, temp.y, temp.z));
-  
-    hudshader_->use();
-    hudshader_->setProjM(pvm.proj);
-    hudshader_->setViewM(m_temp);
-    hudshader_->setFogColor(FogCol);
-    hudshader_->setFogStart(10.0f);
-    hudshader_->setFogEnd(camera.getDistance()*10.0);
-    vao_[1].bind();
-    glDrawArrays(GL_LINE_STRIP, 0, orbitpoints_);
-  }
-  
+    const lib::Cartesian_Vector temp = center->location - Global.obj_view->location;
+    const glm::dmat4 m_view = glm::translate(pvm.view, glm::dvec3(temp.x, temp.y, temp.z));
+
+    LineUniforms uniforms;
+    uniforms.mvp       = Global.renderer->mvp(pvm.proj, m_view);
+    uniforms.fog_color  = Color(0.0f, 0.0f, 0.0f, 0.0f);
+    uniforms.fog_start  = 10.0f;
+    uniforms.fog_end    = static_cast<float>(camera.getDistance()*10.0);
+    Global.renderer->draw(Pipeline::Lines, Topology::LineStrip, circle, uniforms);
+  };
+
+  render_around("Sol", *earth_);
+  render_around("Earth", *moon_);
 }
 
 } // namespace lib

@@ -8,13 +8,11 @@
  2004-2020 Beau V.C. Bellamy (beau@stellarnetservices.net)
  ***********************************************************************/
 
-#include "texture.h"
 #include "primitive.h"
 
 #include "lib/types.h"
 #include "lib/rendermodel.h"
 #include "lib/resource.h"
-#include "shaderprog_model.h"
 
 #include <string>
 #include <memory>

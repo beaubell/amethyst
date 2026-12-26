@@ -6,19 +6,14 @@
  2008-2026 Beau V.C. Bellamy (bellamy.beau@gmail.com)
  ***********************************************************************/
 
-#include "opengl.h"
 #include "ui.h"
 #include "global.h"
-#include "shaderprog.h"
-#include "shaderprog_ui.h"
-#include "shaderprog_uifont.h"
 
 #include <iostream>
 #include <functional>
 #include <cmath>
 
 #include "glm/gtc/matrix_transform.hpp"
-#include <glm/gtc/type_ptr.hpp>
 
 using namespace std::placeholders;
 
@@ -26,31 +21,11 @@ namespace amethyst::client {
 
 
 UI::UI(const std::string &fontfile)
+ : font_(*Global.renderer, Global.dir_fonts + fontfile, 13)
 {
-    const std::string fontpath = Global.dir_fonts + fontfile;
-
-    // Setup Shaders;
-    ui_shader = std::make_shared<ShaderProgramUI>();
-    uifont_shader = std::make_shared<ShaderProgramFont>();
-
-    font_ = new ftgl::FTGLTextureFont( fontpath.c_str());
-
-    if(font_->Error())
-      std::cout << "Font: %s TTF Font did not load!!" <<  fontpath << std::endl;
-    else
-      std::cout << "Font: %s loaded" << fontpath << std::endl;
-
-    font_->FaceSize( 13);
-    //font->Depth(20);
 }
 
-UI::~UI()
-{
-    // Delete all wigets
-
-    // Delete fonts
-    delete font_;
-}
+UI::~UI() = default;
 
 void UI::render(void)
 {
@@ -62,11 +37,6 @@ void UI::render(void)
     //glm::mat4 m_proj = glm::ortho(-2e2f, 2e3f, -2e2f, 2e3f);
     glm::mat4 m_proj = glm::ortho(-1.0f, x, y, -1.0f);
     glm::mat4 m_identity(1.0);
-
-    ui_shader->use();
-    ui_shader->setProjM(m_proj);
-    ui_shader->setViewM(m_identity);
-    ui_shader->setColorV4(Color(1.0f, 1.0f, 1.0f, 1.0f));
 
     /// Render each window
     for(auto windowit = windows_.begin(); windowit != windows_.end(); windowit++)
@@ -105,15 +75,12 @@ bool UI::check_focus(unsigned short x, unsigned short y, unsigned short but)
 
     //Global.log.add(log);
 
-    int err = glGetError();
-    if(err)
-      std::cout  <<  "UI: GLError Reported: " << err << std::endl;
     return false;
 }
 
-ftgl::FTFont& UI::get_font()
+const Font& UI::get_font() const
 {
-    return *font_;
+    return font_;
 }
 
 void UI::add(UI_Window_ptr window)
@@ -131,9 +98,8 @@ UI_Window::UI_Window(UI &ui, const std::string &newtitle)
       focused(false),
       framed(true),
       title(newtitle),
-      ui_shader(ui.ui_shader),
       font(ui.get_font()),
-      _titlewidget(font, ui.uifont_shader)
+      _titlewidget(font)
 {
     resize(glm::vec2(100.0f, 100.0f));
 
@@ -152,47 +118,31 @@ UI_Window::~UI_Window()
 void UI_Window::resize(const glm::vec2 &newsize)
 {
      _size = newsize;
-     GLfloat window_frame[] =  { 0.0f   ,0.0f    ,0.0f, 1.0f,
-                                _size.x ,0.0f    ,0.0f, 1.0f,
-                                _size.x ,_size.y ,0.0f, 1.0f,
-                                 0.0f   ,_size.y ,0.0f, 1.0f,
-                                0.0f    ,0.0f    ,0.0f, 1.0f}; 
-
-    GLushort background_idx[] = {0,3,1,2};
-    GLushort frame_idx[] = {0,1,2,3,0};
-
-    vao_frame_.bind();
-    
-    vbo_frame_.bind();
-    vbo_frame_.data(sizeof(window_frame), window_frame, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(ui_shader->getVertexLoc());
-    glVertexAttribPointer(ui_shader->getVertexLoc(), 4, GL_FLOAT, 0, 0, 0);
-
-    // IBO
-    ibo_frame_.bind();
-    ibo_frame_.data(sizeof(background_idx), background_idx, GL_STATIC_DRAW);
 }
 
 void UI_Window::render(const TransMatrix& m_proj, const TransMatrix& m_window)
 {
-    glLineWidth(1);
-
     glm::vec2 frameoffset(0.0f, 0.0f);
 
     if (framed)
     {
-        ui_shader->use();
-        ui_shader->setProjM(m_proj);
-        ui_shader->setViewM(m_window);
-        vao_frame_.bind();
+        FlatUniforms uniforms;
+        uniforms.mvp = Global.renderer->mvp(m_proj, m_window);
+
+        const glm::vec2 top_left(0.0f, 0.0f);
+        const glm::vec2 top_right(_size.x, 0.0f);
+        const glm::vec2 bottom_left(0.0f, _size.y);
+        const glm::vec2 bottom_right(_size.x, _size.y);
 
         //Draw Background
-        ui_shader->setColorV4(Color(0.0f, 0.1f, 0.0f, 0.5f));
-        glDrawElements(GL_TRIANGLE_STRIP, 4, GL_UNSIGNED_SHORT, nullptr);
+        uniforms.color = Color(0.0f, 0.1f, 0.0f, 0.5f);
+        Global.renderer->draw(Pipeline::Flat, Topology::TriangleStrip,
+                              {std::vector{top_left, bottom_left, top_right, bottom_right}}, uniforms);
 
         //Draw Window Frame
-        ui_shader->setColorV4(glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
-        glDrawArrays(GL_LINE_STRIP, 0, 5);
+        uniforms.color = Color(1.0f, 1.0f, 1.0f, 1.0f);
+        Global.renderer->draw(Pipeline::Flat, Topology::LineStrip,
+                              {std::vector{top_left, top_right, bottom_right, bottom_left, top_left}}, uniforms);
 
         //Draw Title
         glm::mat4 m_titlepos = glm::translate(m_window, glm::vec3(1.0f, 1.0f, 0.0f));

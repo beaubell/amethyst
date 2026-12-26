@@ -1,0 +1,24 @@
+#version 460
+#include "common.glsl"
+
+// result = orig + k*scale, over both positions and velocities
+
+layout(local_size_x = 64) in;
+
+layout(push_constant) uniform Push
+{
+    Vectors orig;
+    Vectors k;
+    Vectors result;
+    double  scale;
+    uint    count;
+};
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= count)
+        return;
+
+    result.v[i] = orig.v[i] + k.v[i] * scale;
+}

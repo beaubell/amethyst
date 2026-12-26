@@ -12,7 +12,6 @@
 
 #include "uiw_simstats.h"
 #include "../global.h"
-#include "../opengl.h"
 #include "lib/utility.h"
 
 namespace amethyst {
@@ -21,15 +20,15 @@ namespace client {
 UIW_SimStats::UIW_SimStats(Amethyst_GL &amgl,  UI &ui)
  : UI_Window(ui, std::string("Simulation Stats")),
    _amgl(amgl),
-   _tbtime(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbCOMtitle(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbCOMx(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbCOMy(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbCOMz(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbVOMtitle(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbVOMx(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbVOMy(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   _tbVOMz(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader))
+   _tbtime(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbCOMtitle(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbCOMx(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbCOMy(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbCOMz(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbVOMtitle(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbVOMx(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbVOMy(std::make_shared<UI_TextBox>(ui.get_font())),
+   _tbVOMz(std::make_shared<UI_TextBox>(ui.get_font()))
 {
   setPosition(glm::vec2(10.0, -200.0));
   resize(glm::vec2(520.0, 100.0));
@@ -84,10 +83,10 @@ void UIW_SimStats::update()
     std::stringstream temp;
     temp.precision(8);
     std::string temp2;
-    temp <<  Global.universe._current.time;
+    temp <<  Global.universe.sim_time();
     temp >> temp2;
 
-    double days = Global.universe._current.time / (86400.0);
+    double days = Global.universe.sim_time() / (86400.0);
     std::string days_text;
     temp.clear();
     temp << days;

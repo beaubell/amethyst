@@ -71,6 +71,12 @@ namespace amethyst::lib {
        // Apply acceleration and velocity calculations;
        virtual void iterate(const double &time);
 
+       // Apply rotation only, for when location and velocity are integrated by a compute backend
+       virtual void iterate_attitude(const double &time);
+
+       // Force from the object's own propulsion (in Newtons)
+       virtual Cartesian_Vector thrust() const { return {}; }
+
        virtual YAML::Node toYAML();
        virtual void       fromYAML(const YAML::Node& yaml);
        

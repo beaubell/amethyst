@@ -9,15 +9,10 @@
  2008-2026 Beau V.C. Bellamy (bellamy.beau@gmail.com)
  ***********************************************************************/
 
-#include "opengl.h"
 #include "ui_widget.h"
-#include "FTGL.h"
-#include "FTGLTextureFont.h"
+#include "font.h"
 #include "glm/glm.hpp"
-#include "shaderprog_ui.h"
-#include "shaderprog_uifont.h"
 #include "ui_textbox.h"
-#include "bufferobj.h"
 
 #include <string>
 #include <set>
@@ -47,14 +42,10 @@ class UI
     virtual bool check_focus(unsigned short x, unsigned short y, unsigned short but); // Uint16
     //virtual bool is_focused() = 0;
 
-    ftgl::FTFont &get_font();
-
-    // Shader Program Location
-    ShaderProgramUI::sptr   ui_shader;
-    ShaderProgramFont::sptr uifont_shader;
+    const Font &get_font() const;
 
    private:
-    ftgl::FTFont *font_;
+    Font font_;
     std::set<UI_Window_ptr> windows_;
 
 };
@@ -83,16 +74,9 @@ class UI_Window : public UI_Object
     bool framed;
     std::string title;
 
-    ShaderProgramUI::sptr ui_shader;
-
    protected:
-    ftgl::FTFont &font;
+    const Font &font;
     glm::vec2 _size;
-
-    // Window Frame Graphics Data
-    VertexArray        vao_frame_; // Vertex Array Objects Identifier
-    ArrayBuffer        vbo_frame_;
-    ElementArrayBuffer ibo_frame_;
 
     // Window Widget List
     std::set<UI_Widget::sptr> _widgets;

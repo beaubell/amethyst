@@ -8,7 +8,6 @@
 
 #include "uiw_view.h"
 #include "../global.h"
-#include "../opengl.h"
 #include "lib/utility.h"
 
 namespace amethyst {
@@ -17,11 +16,11 @@ namespace client {
 UIW_View::UIW_View(Amethyst_GL &amgl,  UI &ui)
  : UI_Window(ui, std::string("Camera Stats")),
    _amgl(amgl),
-   tbViewing(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   tbViewingMdl(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   tbViewingTex(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   tbTargeting(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader)),
-   tbPiloting(std::make_shared<UI_TextBox>(ui.get_font(), ui.uifont_shader))
+   tbViewing(std::make_shared<UI_TextBox>(ui.get_font())),
+   tbViewingMdl(std::make_shared<UI_TextBox>(ui.get_font())),
+   tbViewingTex(std::make_shared<UI_TextBox>(ui.get_font())),
+   tbTargeting(std::make_shared<UI_TextBox>(ui.get_font())),
+   tbPiloting(std::make_shared<UI_TextBox>(ui.get_font()))
 {
   setPosition(glm::vec2(-350.0, 10.0));
   resize(glm::vec2(340.0, 100.0));

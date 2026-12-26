@@ -14,10 +14,8 @@
 #include "amethyst-gl.h"
 #include "debug.h"
 #include "global.h"
-#include "opengl.h"
 #include "joystick.h"
 #include "net.h"
-#include "texture.h"
 #include "model.h"
 #include "module.h"
 #include "stars.h"
@@ -39,9 +37,6 @@
 
 #define TICK_INTERVAL    10
 
-DECLARE_RESOURCE(amethyst_gl_shaders_fb_vert);
-DECLARE_RESOURCE(amethyst_gl_shaders_fb_frag);
-
 namespace amethyst
 {
 namespace client
@@ -61,16 +56,7 @@ Amethyst_GL::Amethyst_GL(const std::string &path_root)
     show_hud(true),
     fullscreen(false),
     stereo(false),
-    scene_(),
-    fbleft_("left"),
-    fbright_("right"),
-    texleft_(),
-    texright_(),
-    rbleft_(),
-    rbright_(),
-    fbshader_(LOAD_RESOURCE(amethyst_gl_shaders_fb_vert, Global.dir_shaders, "fb.vert"),
-              LOAD_RESOURCE(amethyst_gl_shaders_fb_frag, Global.dir_shaders, "fb.frag")),
-    shadereye_(fbshader_.GetUniformLocation("eye"))
+    scene_()
 {
 
   /// DONT QUITE START THE NETWORK THREAD JUST YET
@@ -121,8 +107,6 @@ Amethyst_GL::Amethyst_GL(const std::string &path_root)
   // History Buffer
   input->sig_kb[SDL_SCANCODE_C].connect(bind(&Amethyst_GL::state_save, this));
   input->sig_kb[SDL_SCANCODE_V].connect(bind(&Amethyst_GL::state_recall, this));
-
-  setupFramebuffers();
 }
 
 
@@ -133,72 +117,17 @@ Amethyst_GL::~Amethyst_GL()
 }
 
 
-void Amethyst_GL::setupFramebuffers(void)
+void Amethyst_GL::resize(unsigned int width, unsigned int height)
 {
-  // Setup Left
-  fbleft_.bind();
-  
-  texleft_.bind();
-  texleft_.image2D(0,GL_RGBA, Global.screen_x, Global.screen_y, 0,GL_RGBA, GL_UNSIGNED_BYTE, 0);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-
-  rbleft_.bind();
-  rbleft_.setStorage(GL_DEPTH_COMPONENT, Global.screen_x, Global.screen_y);
-  
-  fbleft_.attachDepth(rbleft_);
-  fbleft_.attachColor0(texleft_, 0);
-
-  // Setup Right
-  fbright_.bind();
-
-  texright_.bind();
-  texright_.image2D(0,GL_RGBA, Global.screen_x, Global.screen_y, 0,GL_RGBA, GL_UNSIGNED_BYTE, 0);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  
-  rbright_.bind();
-  rbright_.setStorage(GL_DEPTH_COMPONENT, Global.screen_x, Global.screen_y);
-
-  fbright_.attachDepth(rbright_);
-  fbright_.attachColor0(texright_, 0);
-
-  //Setup vertii for final render pass
-  static const GLfloat g_quad_vertex_buffer_data[] = {
-    -1.0f, -1.0f, 0.0f,
-     1.0f, -1.0f, 0.0f,
-    -1.0f,  1.0f, 0.0f,
-    -1.0f,  1.0f, 0.0f,
-     1.0f, -1.0f, 0.0f,
-     1.0f,  1.0f, 0.0f,
-  };
-
-  vao_.bind();
-  vob_.bind();
-  vob_.data(sizeof(g_quad_vertex_buffer_data), g_quad_vertex_buffer_data, GL_STATIC_DRAW);
-  glEnableVertexAttribArray(0);
-  glVertexAttribPointer(0, 3, GL_FLOAT, 0, 0, 0);
-
-  // Set Framebuffer back to screen
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  Global.screen_x = width;
+  Global.screen_y = height;
+  Global.renderer->resize(width, height);
 }
 
 
 void Amethyst_GL::main_loop()
 {
   Universe &universe = Global.universe;
-  unsigned int  hist_index = 0;
-
-  if(0) //For history tracking.  Not used any more
-  {
-    std::vector<cl::Event> wait_queue, new_events;
-    size_t num_objects = Global.universe._object_list.size();
-
-    universe.iterate_gpu_tohistory(num_objects, Global.universe._current, hist_index, wait_queue, new_events);
-    hist_index++;
-  }
-  
-
   while(1)
   {
     Global.next_time = SDL_GetTicks() + TICK_INTERVAL;
@@ -218,8 +147,6 @@ void Amethyst_GL::main_loop()
       //double simulation_interval = Global.time_interval / 1000.0 * time_scalar;
       universe.iterate(simulation_interval, stride);
 
-      //universe.cl_integrate();
-      //paused = true;
     }
 
 #if 0
@@ -235,118 +162,51 @@ void Amethyst_GL::main_loop()
     }
 #endif
 
-    // Save to history
-    if(0)
-    {
-      if(hist_index < Global.universe._timesteps && !paused)
-      {
-        std::vector<cl::Event> wait_queue, new_events;
-        size_t num_objects = Global.universe._object_list.size();
-
-        //Global.universe.cl_copytogpu();
-
-        Global.universe.iterate_gpu_tohistory(num_objects, Global.universe._current, hist_index, wait_queue, new_events);
-        Global.universe.queue_rk4.finish();
-
-        hist_index++;
-        if(hist_index%10)
-          std::cout << float(hist_index)/float(Global.universe._timesteps) << std::endl;
-      }
-      else if(!paused)
-      {
-        pause_toggle();
-        std::string log_msg =  "Buffer full.  Simulation Stopped.  Filling distance buffer.";
-        Global.log.add(log_msg);
-        universe.cl_fill_distance_buff();
-        
-        log_msg =  "Saving History..";
-        Global.log.add(log_msg);
-        universe.cl_save_history("dump-halo.h5");
-
-        log_msg =  "Done.";
-        Global.log.add(log_msg);
-      }
-    }
-    
     /* update the screen */
     render();
-
-    GLenum error = glGetError();
-    if (error)
-    {
-      std::string log_msg =  "OpenGL Error Detected: " + boost::lexical_cast<std::string>(error);
-      Global.log.add(log_msg);
-    }
   }
 }
 
 
-void Amethyst_GL::render()
+void Amethyst_GL::render(Screenshot* screenshot)
 {
+  Renderer &renderer = *Global.renderer;
+
+  if (!renderer.begin_frame())
+    return;
+
   // Update Components Once
   if(show_ui)
     ui.update();
-  
+
   unsigned int  maxeyes = (stereo)?2:1;
   //Render each perspective
   for (unsigned int  eyeframe = 0; eyeframe < maxeyes; eyeframe++)
   {
-      // Bind frame
-      if(eyeframe == 0)
-        fbleft_.bind();
-      else
-	fbright_.bind();
-
-      // Clear the window with current clearing color
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      // Bind frame and clear it
+      renderer.begin_eye(eyeframe);
 
       // Set Perspective
       Eye eye = Eye::MONO;
 
       if(stereo)
-	eye = (eyeframe)?Eye::LEFT:Eye::RIGHT;
+        eye = (eyeframe)?Eye::LEFT:Eye::RIGHT;
 
       // Render Scene
       scene_.render(eye);
 
-      sig_render_scene(Global.obj_view->location);
+      sig_render_scene(Global.obj_view->location, scene_.get_camera().getMatrii(eye));
 
       // Show HUD and UI
       if(show_hud)
-        hud_render(scene_.get_camera(), eye);  
+        hud_render(scene_.get_camera(), eye);
 
       if(show_ui)
         ui.render();
   }
-  
-  //Display SBS
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
-  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-  fbshader_.use();
-  vao_.bind();
-  
-  const glm::vec2 CTR( 0.0f, 0.0f);
-  const glm::vec2 TOP( 0.0f, 1.0f);
-  const glm::vec2 BOT( 0.0f,-1.0f);
-  const glm::vec2 LFT(-1.0f, 0.0f);
-  const glm::vec2 RGT( 1.0f, 0.0f);
-  
-  // Display Left
-  fbshader_.Uniform2f(shadereye_, (stereo)?TOP:CTR);
-  texleft_.bind();
-  glDrawArrays(GL_TRIANGLES, 0, 6);
-  
-  if (stereo)
-  {
-    // Display Right
-    fbshader_.Uniform2f(shadereye_, BOT);
-    texright_.bind();
-    glDrawArrays(GL_TRIANGLES, 0, 6);
-  }
- 
-  // Do the buffer Swap
-  SDL_GL_SwapWindow(Global.mainwindow);
+  //Display SBS
+  renderer.end_frame(stereo, screenshot);
 }
 
 
@@ -439,23 +299,22 @@ void Amethyst_GL::stride_dec()
 
 void Amethyst_GL::state_save()
 {
-  std::vector<cl::Event> wait_queue, new_events;
-  size_t num_objects = Global.universe._object_list.size();
-  Global.universe.iterate_gpu_tohistory(num_objects, Global.universe._current, 0, wait_queue, new_events);
-  Global.universe.queue_rk4.finish();
-  Global.universe.cl_copyfrgpu();
+  if (!Global.universe.compute())
+    return;
+
+  Global.universe.history_store(0);
+  Global.log.add("State saved.");
 }
 
 
 void Amethyst_GL::state_recall()
 {
-  std::vector<cl::Event> wait_queue, new_events;
-  size_t num_objects = Global.universe._object_list.size();
-  Global.universe.iterate_gpu_frhistory(num_objects, Global.universe._current, 0, wait_queue, new_events);
-  Global.universe.queue_rk4.finish();
-  Global.universe.cl_copyfrgpu();
-}
+  if (!Global.universe.compute())
+    return;
 
+  Global.universe.history_restore(0);
+  Global.log.add("State recalled.");
+}
 
 
 void Amethyst_GL::configure(YAML::Node& mconfig) {

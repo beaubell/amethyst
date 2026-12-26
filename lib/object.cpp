@@ -94,10 +94,8 @@ namespace amethyst::lib {
     }
 
 
-    void Object::iterate(const double &time)
+    void Object::iterate_attitude(const double &time)
     {
-
-
         // Apply rotation tranformations;
         //Quaternion acc_temp;
         //acc_temp.slerp(Quaternion(), angular_acceleration, time);
@@ -117,6 +115,12 @@ namespace amethyst::lib {
         //attitude         *= angular_acceleration;
 
         attitude.normalize();
+    }
+
+
+    void Object::iterate(const double &time)
+    {
+        iterate_attitude(time);
 
         // Apply location transformations
         force_apply();

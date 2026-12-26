@@ -9,7 +9,7 @@
  ***********************************************************************/
 
 #include "renderbuffer.h"
-#include "texture.h"
+#include "texture_gl.h"
 #include <memory>
 
 namespace amethyst {
@@ -31,11 +31,11 @@ class FrameBuffer
     void bind();
     
     void attachDepth(RenderBuffer& depthfb);
-    void attachDepth(Texture& depthtex, int level);
+    void attachDepth(GLTexture& depthtex, int level);
     void attachColor0(RenderBuffer& color0fb);
-    void attachColor0(Texture& color0tex, int level);
+    void attachColor0(GLTexture& color0tex, int level);
     void attachStencil(RenderBuffer& stencilfb);
-    void attachStencil(Texture& stenciltex, int level);
+    void attachStencil(GLTexture& stenciltex, int level);
 
   protected:
     FrameBufferHDL fb_;

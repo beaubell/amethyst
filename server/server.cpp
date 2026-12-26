@@ -16,18 +16,17 @@ using boost::asio::ip::udp;
   
 Server::Server(const std::string& address, const std::string& port,
     const std::string& config_root)
-  : io_service_(),
-    acceptorV4_(io_service_),
-    acceptorV6_(io_service_),
+  : io_context_(),
+    acceptorV4_(io_context_),
+    acceptorV6_(io_context_),
     connection_manager_(),
-    new_connectionV4_(std::make_shared<TCP_Connection>(io_service_, connection_manager_, manifest_)),
-    new_connectionV6_(std::make_shared<TCP_Connection>(io_service_, connection_manager_, manifest_)),
+    new_connectionV4_(std::make_shared<TCP_Connection>(io_context_, connection_manager_, manifest_)),
+    new_connectionV6_(std::make_shared<TCP_Connection>(io_context_, connection_manager_, manifest_)),
     file_root(config_root)
 {
     // Open the acceptor with the option to reuse the address (i.e. SO_REUSEADDR).
-    tcp::resolver resolver(io_service_);
-    const tcp::resolver::query query(address, port);
-    const tcp::endpoint endpoint = *resolver.resolve(query);
+    tcp::resolver resolver(io_context_);
+    const tcp::endpoint endpoint = *resolver.resolve(address, port).begin();
     
     //acceptor_.open(endpoint.protocol());
     acceptorV4_.open(tcp::v4());
@@ -52,18 +51,18 @@ Server::Server(const std::string& address, const std::string& port,
 
 void Server::run()
 {
-    // The io_service::run() call will block until all asynchronous operations
+    // The io_context::run() call will block until all asynchronous operations
     // have finished. While the server is running, there is always at least one
     // asynchronous operation outstanding: the asynchronous accept call waiting
     // for new incoming connections.
-    io_service_.run();
+    io_context_.run();
 }
 
 void Server::stop()
 {
   // Post a call to the stop function so that server::stop() is safe to call
   // from any thread.
-  io_service_.post( [this](){handle_stop();} );
+  boost::asio::post(io_context_, [this](){handle_stop();});
 }
 
 void Server::handle_acceptV4(const boost::system::error_code& e)
@@ -71,7 +70,7 @@ void Server::handle_acceptV4(const boost::system::error_code& e)
   if (!e)
   {
     connection_manager_.start(new_connectionV4_);
-    new_connectionV4_ = make_shared<TCP_Connection>(io_service_, connection_manager_, manifest_);
+    new_connectionV4_ = std::make_shared<TCP_Connection>(io_context_, connection_manager_, manifest_);
     acceptorV4_.async_accept(new_connectionV4_->socket(),
                              [this](const auto& ec){ handle_acceptV4(ec);});
   }
@@ -82,7 +81,7 @@ void Server::handle_acceptV6(const boost::system::error_code& e)
   if (!e)
   {
     connection_manager_.start(new_connectionV6_);
-    new_connectionV6_ = make_shared<TCP_Connection>(io_service_, connection_manager_, manifest_);
+    new_connectionV6_ = std::make_shared<TCP_Connection>(io_context_, connection_manager_, manifest_);
     acceptorV6_.async_accept(new_connectionV6_->socket(),
                              [this](const auto& ec){ handle_acceptV6(ec);});
   }
@@ -91,7 +90,7 @@ void Server::handle_acceptV6(const boost::system::error_code& e)
 void Server::handle_stop()
 {
   // The server is stopped by cancelling all outstanding asynchronous
-  // operations. Once all operations have finished the io_service::run() call
+  // operations. Once all operations have finished the io_context::run() call
   // will exit.
   acceptorV4_.close();
   acceptorV6_.close();

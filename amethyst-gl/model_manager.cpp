@@ -15,13 +15,15 @@
 
 namespace amethyst::client {
 
+using lib::Resource;
+
 ModelManager modelmanager;
 
 
 #define SPHERE_DETAIL 100
 
 void model_yaml_load(std::string &name, Model &model);
-void model_load_file(const Resource& res, Model &model, Texture::sptr tex, ShaderProgramModel::sptr shdr);
+void model_load_file(const Resource& res, Model &model, Texture::sptr tex);
 TriangleStrip::sptr model_sphere_create(double cx, double cy, double cz, double r, int p );
 
 
@@ -183,11 +185,10 @@ void model_yaml_load(std::string &name, Model &model) {
 
             // Make Model and Load Resources
             Texture::sptr tex = texture_load(texture_name);
-            ShaderProgramModel::sptr shdr = std::make_shared<ShaderProgramModel>();
 
             TriangleStrip::sptr sphere = model_sphere_create(0.0, 0.0, 0.0, radius, precision);
             sphere->setTexture(tex);
-            sphere->bind(shdr);
+            sphere->upload();
 
             // Get Material Info
             Node ymatinfo = ysphere["material"];
@@ -207,9 +208,8 @@ void model_yaml_load(std::string &name, Model &model) {
 
             std::string mdlfile = yextfile.as<std::string>();
             Texture::sptr tex;
-            ShaderProgramModel::sptr shdr = std::make_shared<ShaderProgramModel>();
 
-            model_load_file(Resource(Global.dir_models, mdlfile), model, tex, shdr);
+            model_load_file(Resource(Global.dir_models, mdlfile), model, tex);
 
         }
     }
@@ -218,7 +218,7 @@ void model_yaml_load(std::string &name, Model &model) {
 
 
 void
-model_load_file(const Resource &res, Model &model, Texture::sptr tex, ShaderProgramModel::sptr shdr)
+model_load_file(const Resource &res, Model &model, Texture::sptr tex)
 {
     std::cout << "Loading Model File: " << res.name() << std::endl;
 
@@ -257,7 +257,7 @@ model_load_file(const Resource &res, Model &model, Texture::sptr tex, ShaderProg
     }
 
     prim->setTexture(tex);
-    prim->bind(shdr);
+    prim->upload();
     model.addPrimitive(prim);
 }
 

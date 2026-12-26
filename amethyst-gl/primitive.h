@@ -8,17 +8,31 @@
  2016 Beau V.C. Bellamy (bellamy.beau@gmail.com)
  ***********************************************************************/
 
+#include "renderer.h"
 #include "texture.h"
 
 #include "lib/types.h"        //TransMatrix
-#include "shaderprog_model.h"
-#include "bufferobj.h"
 
+#include "yaml-cpp/node/node.h"
+
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace amethyst {
 namespace client {
+
+class MaterialInfo {
+  public:
+    glm::vec3 Ka = glm::vec3(0.0f, 0.0f, 0.0f);
+    glm::vec3 Kd = glm::vec3(1.0f, 1.0f, 1.0f);
+    glm::vec3 Ks = glm::vec3(1.0f, 1.0f, 1.0f);
+    float Shininess = 100.0f;
+
+    MaterialInfo() = default;
+    MaterialInfo(YAML::Node ymatinfo);
+};
+
 
 class Primitive
 {
@@ -30,32 +44,32 @@ class Primitive
     typedef glm::vec2 texcoord_type;
     typedef glm::vec3 normal_type;
 
-    Primitive(const std::string& name);
+    Primitive(const std::string& name, Topology topology);
     virtual ~Primitive();
-    virtual void render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model) = 0;
-    virtual void bind(ShaderProgramModel::sptr shaderprog) = 0;
-    virtual void clear() = 0;
+    void render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model);
+
+    /// Send the vertices to the GPU.  Call this after adding all of them.
+    void upload();
+    void clear();
 
     void setName(const std::string& name);
     const std::string& getName();
 
     void addVertex(const vertex_type &vertex, const texcoord_type &texcoord, const normal_type normal);
-    void setMaterial(MaterialInfo& matinfo);
+    void setMaterial(const MaterialInfo& matinfo);
+    void setTexture(Texture::sptr texturein);
 
-  protected:
-    ShaderProgramModel::sptr _shader;
+  private:
+    std::string name_;
+    Topology topology_;
 
     std::vector<vertex_type> _vertii;
     std::vector<texcoord_type> _texcoords;
     std::vector<normal_type> _normals;
 
     MaterialInfo matinfo_;
-    // VAO Buffer Objects
-    VertexArray vao_; // Vertex Array Objects Identifier
-    ArrayBuffer buffer_[3]; // 0=quads, 1=textures, 2=normals
-
-  private:
-    std::string name_;
+    Texture::sptr _texture;
+    std::unique_ptr<Mesh> mesh_;
 };
 
 
@@ -66,17 +80,6 @@ class Triangles : public Primitive
     typedef std::weak_ptr<Triangles>   wptr;
 
     Triangles();
-    Triangles(const std::string& name, Texture::sptr texturein);
-    virtual ~Triangles();
-    virtual void render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model);
-    virtual void bind(ShaderProgramModel::sptr shaderprog);
-    virtual void clear();
-
-    void setTexture(Texture::sptr texturein);
-
-  private:
-    Texture::sptr  _texture;
-    //unsigned int  _vertcount;
 };
 
 
@@ -87,20 +90,8 @@ class TriangleStrip : public Primitive
     typedef std::weak_ptr<TriangleStrip>   wptr;
 
     TriangleStrip();
-    TriangleStrip(const std::string& name, Texture::sptr texturein);
-    virtual ~TriangleStrip();
-    virtual void render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model);
-    virtual void bind(ShaderProgramModel::sptr shaderprog);
-    virtual void clear();
-
-    void setTexture(Texture::sptr texturein);
-
-  private:
-    Texture::sptr  _texture;
-    //unsigned int  _vertcount;
 };
 
 
 } // namespace client
 } // namsspace amethyst
-

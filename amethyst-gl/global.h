@@ -16,6 +16,7 @@
 
 #include "joystick.h"
 #include "log.h"
+#include "renderer.h"
 #include "SDL3/SDL_video.h"
 
 #define WIDTH  800
@@ -60,7 +61,9 @@ class __global {
 
       // Video Information
       SDL_Window*    mainwindow;
-      SDL_GLContext  maincontext;
+
+      // Draws to the window with OpenGL or Vulkan
+      std::unique_ptr<Renderer> renderer;
 
       unsigned int screen_x;
       unsigned int screen_y;

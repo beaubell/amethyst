@@ -1,0 +1,44 @@
+#version 460
+#include "common.glsl"
+
+// Copy the current state to a history row, optionally rotating positions about z so that the
+// reference object lies on the +y axis.
+
+layout(local_size_x = 64) in;
+
+const uint NO_ROTATION = 0xffffffff;
+
+layout(push_constant) uniform Push
+{
+    Vectors state;
+    Vectors positions;   // Destination rows
+    Vectors velocities;
+    uint    objects;
+    uint    reference;
+};
+
+void main()
+{
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= objects)
+        return;
+
+    // The angle is atan(ref.x, ref.y), but there are no double precision trigonometric functions.
+    // They aren't needed: its sine and cosine are just the components of the unit vector.
+    double c = 1.0;
+    double s = 0.0;
+    if (reference != NO_ROTATION)
+    {
+        const dvec2  ref = state.v[reference].xy;
+        const double r   = length(ref);
+        if (r > 0.0)
+        {
+            c = ref.y / r;
+            s = ref.x / r;
+        }
+    }
+
+    const dvec3 p = state.v[i].xyz;
+    positions.v[i]  = dvec4(p.x*c - p.y*s, p.x*s + p.y*c, p.z, 0.0);
+    velocities.v[i] = state.v[objects + i];
+}

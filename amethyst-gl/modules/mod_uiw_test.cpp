@@ -8,9 +8,11 @@
 
 #include "../amethyst-gl.h"
 #include "../global.h"
+#include "../ui_textbox.h"
 
 #include <iostream>
 #include <boost/lexical_cast.hpp>
+#include "glm/gtc/matrix_transform.hpp"
 
 #ifdef WIN32
 #include "windows.h"
@@ -55,52 +57,25 @@ UIW_Test::~UIW_Test()
 
 void UIW_Test::render(const TransMatrix& proj, const TransMatrix& window)
 {
-   //FIXME, This needs updating
-  glPushClientAttrib(GL_CLIENT_ALL_ATTRIB_BITS);  // FIXME Seeing if this fixes the only on vertex pointer call problem
-  glPushAttrib(GL_ALL_ATTRIB_BITS);
-  
-    GLfloat frame[] =
-        { 100.0f,100.0f,0.0f,  -100.0f,100.0f,0.0f,  -100.0f,-100.0f,0.0f,  100.0f,-100.0f,0.0f,
-          200.0f,200.0f,0.0f,  -200.0f,200.0f,0.0f,  -200.0f,-200.0f,0.0f,  200.0f,-200.0f,0.0f,
-          300.0f,300.0f,0.0f,  -300.0f,300.0f,0.0f,  -300.0f,-300.0f,0.0f,  300.0f,-300.0f,0.0f,
-          400.0f,400.0f,0.0f,  -400.0f,400.0f,0.0f,  -400.0f,-400.0f,0.0f,  400.0f,-400.0f,0.0f,
-          500.0f,500.0f,0.0f,  -500.0f,500.0f,0.0f,  -500.0f,-500.0f,0.0f,  500.0f,-500.0f,0.0f,
-          750.0f,750.0f,0.0f,  -750.0f,750.0f,0.0f,  -750.0f,-750.0f,0.0f,  750.0f,-750.0f,0.0f,
-         1000.0f,1000.0f,0.0f, -1000.0f,1000.0f,0.0f, -1000.0f,-1000.0f,0.0f, 1000.0f,-1000.0f,0.0f};
+    FlatUniforms uniforms;
+    uniforms.mvp = Global.renderer->mvp(proj, window);
+    uniforms.color = Color(1.0f, 1.0f, 1.0f, 1.0f);
 
-    GLushort frame_idx[] = {0,1,2,3,0,      4,5,6,7,4,  8,9,10,11,8,  12,13,14,15,12,
-                            16,17,18,19,16,  20,21,22,23,20,  24,25,26,27,24};
-
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glVertexPointer(3, GL_FLOAT, 0, frame);
-    for (int i = 0; i < 7; i++)
-        glDrawElements(GL_LINE_STRIP, 5, GL_UNSIGNED_SHORT, frame_idx + i*5);
-
-    //glDisableClientState(GL_VERTEX_ARRAY);
-
-    for (int i = 1; i < 6; i++)
+    for (const float size : {100.0f, 200.0f, 300.0f, 400.0f, 500.0f, 750.0f, 1000.0f})
     {
-        glPushMatrix();
-        glTranslatef(static_cast<float>(i)*100.0f,0.0f,0.0f);
-
-        std::string temp = "x:" + lexical_cast<std::string>(i*100);
-        font.Render(temp.c_str());
-        glPopMatrix();
+        const std::vector<glm::vec2> frame = {{size, size}, {-size, size}, {-size, -size}, {size, -size}, {size, size}};
+        Global.renderer->draw(Pipeline::Flat, Topology::LineStrip, {frame}, uniforms);
     }
 
+    UI_TextBox label(font);
     for (int i = 1; i < 6; i++)
     {
-        glPushMatrix();
-        glTranslatef(0.0f,static_cast<float>(i)*100.0f,0.0f);
+        label.setText("x:" + lexical_cast<std::string>(i*100));
+        label.render(proj, glm::translate(window, glm::vec3(static_cast<float>(i)*100.0f, 0.0f, 0.0f)));
 
-        std::string temp = "y:" + lexical_cast<std::string>(i*100);
-        font.Render(temp.c_str());
-        glPopMatrix();
+        label.setText("y:" + lexical_cast<std::string>(i*100));
+        label.render(proj, glm::translate(window, glm::vec3(0.0f, static_cast<float>(i)*100.0f, 0.0f)));
     }
-    
-    glPopAttrib();
-    glPopClientAttrib();
-
 }
 
 } // namespace amethyst::client::module

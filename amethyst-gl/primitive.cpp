@@ -10,25 +10,38 @@
 
 #include "global.h" //FIXME
 
+#include "yaml-cpp/yaml.h"
+
 namespace amethyst {
 namespace client {
 
-//
-//
-Primitive::Primitive(const std::string& name)
- : name_(name)
+MaterialInfo::MaterialInfo(YAML::Node ymatinfo)
 {
-    // Set default MaterialInfo
-    matinfo_.Ka = glm::vec3(0.0f, 0.0f, 0.0f);
-    matinfo_.Kd = glm::vec3(1.0f, 1.0f, 1.0f);
-    matinfo_.Ks = glm::vec3(1.0f, 1.0f, 1.0f);
-    matinfo_.Shininess = 100.0f;
+    const auto read_color = [&ymatinfo](const char* key, glm::vec3& color)
+    {
+        const YAML::Node node = ymatinfo[key];
+        if (node.IsDefined() && node.IsSequence() && node.size() == 3)
+            for (int i = 0; i < 3; i++)
+                color[i] = node[i].as<float>();
+    };
+    read_color("ambient", Ka);
+    read_color("diffuse", Kd);
+    read_color("specular", Ks);
 
+    const YAML::Node yshininess = ymatinfo["shininess"];
+    if (yshininess.IsDefined() && yshininess.IsScalar())
+        Shininess = yshininess.as<float>();
 }
 
 
-Primitive::~Primitive()
+//
+//
+Primitive::Primitive(const std::string& name, Topology topology)
+ : name_(name),
+   topology_(topology)
 {}
+
+Primitive::~Primitive() = default;
 
 void Primitive::setName(const std::string& name)
 {
@@ -47,171 +60,61 @@ void Primitive::addVertex(const vertex_type &vertex, const texcoord_type &texcoo
     _normals.push_back(normal);
 }
 
-void
-Primitive::setMaterial(MaterialInfo& matinfo)
+void Primitive::setMaterial(const MaterialInfo& matinfo)
 {
     matinfo_ = matinfo;
 }
 
+void Primitive::setTexture(Texture::sptr texturein)
+{
+    _texture = std::move(texturein);
+}
+
+void Primitive::upload()
+{
+    mesh_ = Global.renderer->create_mesh(Pipeline::Model, {_vertii, _normals, _texcoords});
+}
+
+void Primitive::clear()
+{
+    _vertii.clear();
+    _texcoords.clear();
+    _normals.clear();
+}
+
+void Primitive::render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model)
+{
+    if (!mesh_)
+        throw std::runtime_error("Vertices were not uploaded for primitive " + this->getName());
+
+    const lib::Cartesian_Vector &reference = Global.obj_view->location;
+    const TransMatrix m_modelview = m_view*m_model;
+
+    ModelUniforms uniforms;
+    uniforms.mvp        = Global.renderer->mvp(m_proj, m_modelview);
+    uniforms.model_view = m_modelview;
+
+    // TODO Dont hard code light to 0,0,0;
+    uniforms.light_position  = m_modelview*glm::vec4(-reference.x, -reference.y, -reference.z, 1.0f);
+    uniforms.light_intensity = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
+
+    uniforms.material_ambient  = glm::vec4(matinfo_.Ka, 1.0f);
+    uniforms.material_diffuse  = glm::vec4(matinfo_.Kd, 1.0f);
+    uniforms.material_specular = glm::vec4(matinfo_.Ks, matinfo_.Shininess);
+
+    Global.renderer->draw(Pipeline::Model, topology_, *mesh_, uniforms, _texture.get());
+}
+
+
 //
 //
 Triangles::Triangles()
- : Primitive("Triangles")
+ : Primitive("Triangles", Topology::Triangles)
 {}
 
-Triangles::Triangles(const std::string& name, Texture::sptr texturein)
- : Primitive(name),
-   _texture(texturein)
-{
-}
-
-Triangles::~Triangles()
-{
-}
-
-void Triangles::render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model)
-{
-    if(!_shader)
-        throw std::runtime_error("Triangles not bound to shader " + this->getName());
-    
-    const lib::Cartesian_Vector &reference = Global.obj_view->location;
-
-    // TODO Dont hard code light to 0,0,0;
-    LightInfo light;
-    light.Position = m_view*m_model*glm::vec4(-reference.x, -reference.y, -reference.z, 1.0f);
-    light.Intensity = glm::vec3(1.0f, 1.0f, 1.0f);
-
-    _shader->use();
-    _shader->setProjM(m_proj);
-    _shader->setModelViewM(m_view * m_model);
-    _shader->setNormalM(glm::mat3(m_view*m_model));
-    _shader->setMVP(m_proj*m_view*m_model);
-    _shader->setLight(light);
-    _shader->setMaterial(matinfo_);
-
-    if(_texture) //FIXME
-      _texture->bind();
-
-    // Render vao objects
-    vao_.bind();
-    glDrawArrays(GL_TRIANGLES, 0, _vertii.size());
-}
-
-void Triangles::bind(ShaderProgramModel::sptr shaderprog)
-{
-    _shader  = shaderprog;
-
-    // Bind Vextex Array Buffer Object to store state for buffers
-    vao_.bind();
-
-    // Bind buffer 0 to vao
-    buffer_[0].bind();
-    buffer_[0].data(_vertii.size()*sizeof(vertex_type), &_vertii[0], GL_STATIC_DRAW);
-    glEnableVertexAttribArray(_shader->getVertexLoc());
-    glVertexAttribPointer(_shader->getVertexLoc(), 3, GL_FLOAT, 0, 0, 0);
-
-    buffer_[1].bind();
-    buffer_[1].data(_texcoords.size()*sizeof(texcoord_type), &_texcoords[0], GL_STATIC_DRAW);
-    glEnableVertexAttribArray(_shader->getTexCoordLoc());
-    glVertexAttribPointer(_shader->getTexCoordLoc(), 2, GL_FLOAT, 0, 0, 0);
-
-    buffer_[2].bind();
-    buffer_[2].data(_normals.size()*sizeof(normal_type), &_normals[0], GL_STATIC_DRAW);
-    glEnableVertexAttribArray(_shader->getNormalLoc());
-    glVertexAttribPointer(_shader->getNormalLoc(), 3, GL_FLOAT, 0, 0, 0);
-}
-
-void Triangles::clear()
-{
-    _vertii.clear();
-    _texcoords.clear();
-    _normals.clear();
-}
-
-void Triangles::setTexture(Texture::sptr texturein)
-{
-    _texture = texturein;
-}
-
-
-//
-//
 TriangleStrip::TriangleStrip()
- : Primitive("TriangleStrip")
+ : Primitive("TriangleStrip", Topology::TriangleStrip)
 {}
-
-TriangleStrip::TriangleStrip(const std::string& name, Texture::sptr texturein)
- : Primitive(name),
-   _texture(texturein)
-{
-}
-
-TriangleStrip::~TriangleStrip()
-{
-}
-
-void TriangleStrip::render(const TransMatrix& m_proj, const TransMatrix& m_view, const TransMatrix& m_model)
-{
-    if(!_shader)
-        throw std::runtime_error("TriangleStrip not bound to shader " + this->getName());
-    
-    const lib::Cartesian_Vector &reference = Global.obj_view->location;
-
-    // TODO Dont hard code light to 0,0,0;
-    LightInfo light;
-    light.Position = m_view*m_model*glm::vec4(-reference.x, -reference.y, -reference.z, 1.0f);
-    light.Intensity = glm::vec3(1.0f, 1.0f, 1.0f);
-
-
-    _shader->use();
-    _shader->setProjM(m_proj);
-    _shader->setModelViewM(m_view * m_model);
-    _shader->setNormalM(glm::mat3(m_view*m_model));
-    _shader->setMVP(m_proj*m_view*m_model);
-    _shader->setLight(light);
-    _shader->setMaterial(matinfo_);
-    _texture->bind();
-
-    // Render vao objects
-    vao_.bind();
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, _vertii.size());
-}
-
-void TriangleStrip::bind(ShaderProgramModel::sptr shaderprog)
-{
-    _shader  = shaderprog;
-
-    // Bind Vextex Array Buffer Object to store state for buffers
-    vao_.bind();
-
-    // Bind buffer 0 to vao
-    buffer_[0].bind();
-    buffer_[0].data(_vertii.size()*sizeof(vertex_type), &_vertii[0], GL_STATIC_DRAW);
-    glEnableVertexAttribArray(_shader->getVertexLoc());
-    glVertexAttribPointer(_shader->getVertexLoc(), 3, GL_FLOAT, 0, 0, 0);
-
-    buffer_[1].bind();
-    buffer_[1].data(_texcoords.size()*sizeof(texcoord_type), &_texcoords[0], GL_STATIC_DRAW);
-    glEnableVertexAttribArray(_shader->getTexCoordLoc());
-    glVertexAttribPointer(_shader->getTexCoordLoc(), 2, GL_FLOAT, 0, 0, 0);
-
-    buffer_[2].bind();
-    buffer_[2].data(_normals.size()*sizeof(normal_type), &_normals[0], GL_STATIC_DRAW);
-    glEnableVertexAttribArray(_shader->getNormalLoc());
-    glVertexAttribPointer(_shader->getNormalLoc(), 3, GL_FLOAT, 0, 0, 0);
-}
-
-void TriangleStrip::clear()
-{
-    _vertii.clear();
-    _texcoords.clear();
-    _normals.clear();
-}
-
-void TriangleStrip::setTexture(Texture::sptr texturein)
-{
-    _texture = texturein;
-}
 
 } // namespace client
 } // namespace amethyst

@@ -33,17 +33,17 @@ void Server_Connection::start(const std::string &server,
     std::cout << "Net: Establishing Server Connection" << std::endl;
 
     // Get a list of endpoints corresponding to the server name.
-    tcp::resolver resolver(io_service_);
-    tcp::resolver::query query(server, port);
-    tcp::resolver::iterator endpoint_iterator = resolver.resolve(query);
-    tcp::resolver::iterator end;
+    tcp::resolver resolver(io_context_);
+    const auto endpoints = resolver.resolve(server, port);
 
     // Try each endpoint until we successfully establish a connection.
     boost::system::error_code error = boost::asio::error::host_not_found;
-    while (error && endpoint_iterator != end)
+    for (const auto& endpoint : endpoints)
     {
       socket_.close();
-      socket_.connect(*endpoint_iterator++, error);
+      socket_.connect(endpoint, error);
+      if (!error)
+        break;
     }
     if (error)
       throw boost::system::system_error(error);
@@ -61,7 +61,7 @@ void Server_Connection::stop()
 
 void Server_Connection::run()
 {
-    io_service_.run();
+    io_context_.run();
 }
 
 void Server_Connection::handshake_read()

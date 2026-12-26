@@ -7,7 +7,7 @@
  ***********************************************************************/
 
 #include "framebuffer.h"
-#include "texture.h"
+#include "texture_gl.h"
 #include "opengl.h"
 
 namespace amethyst {
@@ -45,7 +45,7 @@ void FrameBuffer::attachColor0(RenderBuffer& color0)
 }
 
 
-void FrameBuffer::attachColor0(Texture& color0tex, int level)
+void FrameBuffer::attachColor0(GLTexture& color0tex, int level)
 {
     glFramebufferTexture(type_, GL_COLOR_ATTACHMENT0, color0tex(), level);
 }
@@ -57,7 +57,7 @@ void FrameBuffer::attachDepth(RenderBuffer& depth)
 }
 
 
-void FrameBuffer::attachDepth(Texture& depthtex, int level)
+void FrameBuffer::attachDepth(GLTexture& depthtex, int level)
 {
     glFramebufferTexture(type_, GL_DEPTH_ATTACHMENT, depthtex(), level);
 }
@@ -69,7 +69,7 @@ void FrameBuffer::attachStencil(RenderBuffer& stencil)
 }
 
 
-void FrameBuffer::attachStencil(Texture& stenciltex, int level)
+void FrameBuffer::attachStencil(GLTexture& stenciltex, int level)
 {
     glFramebufferTexture(type_, GL_STENCIL_ATTACHMENT, stenciltex(), level);
 }

@@ -9,27 +9,22 @@
  ***********************************************************************/
 
 #include "hud_widget.h"
-#include "shaderprog_hud.h"
-#include "bufferobj.h"
+#include "renderer.h"
 
 namespace amethyst {
 namespace client {
 
-  
+
 class HUDRadial : public HUDWidget
 {
   public:
-    HUDRadial(ShaderProgramHUD::sptr uishader);
+    HUDRadial();
     virtual ~HUDRadial();
     virtual void render(const Camera& camera, const Eye eye = Eye::MONO);
     virtual void update(){};
-    
-  private:
-    ShaderProgramHUD::sptr hudshader_;
-    
-    VertexArray vao_; // Vertex Array Objects Identifier
-    ArrayBuffer buffer_[2]; // 0=lines, 1=colors
 
+  private:
+    std::unique_ptr<Mesh> lines_;
 };
 
 

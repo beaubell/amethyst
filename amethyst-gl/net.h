@@ -93,8 +93,8 @@ class Server_Connection
 {
    public:
     Server_Connection(lib::FileManifest& manifest)
-        : io_service_(),
-          socket_(io_service_),
+        : io_context_(),
+          socket_(io_context_),
           manifest_(manifest)
     {
     }
@@ -132,8 +132,8 @@ class Server_Connection
     //void manifest_send();
     //void handle_manifest_send(boost::system::error_code ec);
 
-    /// The io_service used to perform asynchronous operations.
-    boost::asio::io_service io_service_;
+    /// The io_context used to perform asynchronous operations.
+    boost::asio::io_context io_context_;
 
     tcp::socket socket_;
     std::string message_;

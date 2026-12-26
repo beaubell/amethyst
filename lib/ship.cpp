@@ -17,11 +17,11 @@ namespace lib {
 
 Ship::Ship()
  : Object(),
+   thruster_changed_(false),
    throttle_pos_(0.0f),
    thrust_roll_pos_(0.0f),
    thrust_pitch_pos_(0.0f),
-   thrust_yaw_pos_(0.0f),
-   thrust_()
+   thrust_yaw_pos_(0.0f)
 {
 }
 
@@ -30,7 +30,7 @@ Ship::~Ship()
 {
 }
 
-void Ship::iterate(const double &time)
+void Ship::iterate_attitude(const double &time)
 {
     /// Calculate attitude acceleration
     if (thruster_changed_)
@@ -49,13 +49,23 @@ void Ship::iterate(const double &time)
 
     }
 
+    Object::iterate_attitude(time);
+}
+
+
+Cartesian_Vector Ship::thrust() const
+{
+    const float scale_throttle = 1e5;
+
     /// Rotate thrust vectors to match orientation;
-    float scale_throttle = 1e5;
+    Quaternion orientation = attitude;
+    return QVRotate(orientation, Cartesian_Vector(0.0, throttle_pos_ * scale_throttle, 0.0));
+}
 
-    thrust_.clear();
-    thrust_.y = throttle_pos_ * scale_throttle;
 
-    force += QVRotate(attitude, thrust_);
+void Ship::iterate(const double &time)
+{
+    force += thrust();
 
     Object::iterate(time);
 }

@@ -11,11 +11,9 @@
 #include "hud.h"
 #include "stars.h"
 #include "module.h"
-#include "opengl.h"
-#include "shaderprog.h"
+#include "renderer.h"
 #include "scene.h"
 #include "model_manager.h"
-#include "lib/cl.h"
 #include "lib/utility.h"
 #include "lib/physics.h"
 #include "lib/resource.h"
@@ -58,79 +56,14 @@ DECLARE_RESOURCE(amethyst_gl_resources_scn_Startup_yaml);
 using std::cout;
 using std::endl;
 using std::string;
+using amethyst::lib::Resource;
 
-static void sdl_setup(void);
-
-static void sdl_setup()
+static void usage(const char* name)
 {
-    
-    using namespace amethyst;
-    using namespace amethyst::client;
-  
-    cout << "Initializing SDL...";
-    if (SDL_Init(SDL_INIT_VIDEO)) {
-        cout << "Success!" << endl;
-
-    } else {
-        fprintf(stderr,
-                "Couldn't initialize SDL: %s\n", SDL_GetError());
-        exit(1);
-    }
-
-    atexit(SDL_Quit);
-
-    cout << "Initializing OpenGL (Part 1)...";
-
-    // Request opengl 3.3 context.
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    //SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
-    
-    //SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-    
-    // Set the minimum requirements for the OpenGL window
-    SDL_GL_SetAttribute( SDL_GL_RED_SIZE, 8 );
-    SDL_GL_SetAttribute( SDL_GL_GREEN_SIZE, 8 );
-    SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, 8 );
-    SDL_GL_SetAttribute( SDL_GL_ALPHA_SIZE, 8 );
-    SDL_GL_SetAttribute( SDL_GL_BUFFER_SIZE, 24 );
-    SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, 24 );
-    SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
-    SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 1);
-    SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, 4);
-    //SDL_GL_SetAttribute( SDL_GL_STEREO, 1 );
-
-    Global.mainwindow = SDL_CreateWindow(QUOTEME(AMETHYST_LONG_NAME), WIDTH, HEIGHT, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
-
-    if (!Global.mainwindow)
-    {
-        fprintf(stderr,
-                "Couldn't set video mode: %s\n", SDL_GetError());
-        exit(1);
-    } else cout << "Sucess!" << endl;
-
-    //checkSDLError(__LINE__);
-    
-     /* Create our opengl context and attach it to our window */
-    Global.maincontext = SDL_GL_CreateContext(Global.mainwindow);
-    //checkSDLError(__LINE__);
-    
-    int value;
-
-    SDL_GL_GetAttribute( SDL_GL_RED_SIZE, &value);
-    cout << "Video mode: R" << value << ",";
-    SDL_GL_GetAttribute( SDL_GL_GREEN_SIZE, &value);
-    cout << "G" << value << ",";
-    SDL_GL_GetAttribute( SDL_GL_BLUE_SIZE, &value);
-    cout << "B" << value << ",";
-    SDL_GL_GetAttribute( SDL_GL_ALPHA_SIZE, &value);
-    cout << "A" << value << "/";
-    SDL_GL_GetAttribute( SDL_GL_DEPTH_SIZE, &value);
-    cout << value << endl;
-
-
+    cout << "Usage: " << name << " [options]" << endl
+         << "  --graphics=opengl|vulkan           Draw with this runtime" << endl
+         << "  --compute=auto|cpu|opencl|vulkan   Integrate with this runtime" << endl
+         << "The defaults can be set in config.yml." << endl;
 }
 
 
@@ -154,20 +87,64 @@ int main(int argc, char* argv[])
     string config_file  = "config.yml";
     string stars_file   = "stars.csv";
 
-    sdl_setup();
+    YAML::Node mainconfig;
+    {
+        Resource mainconfig_res = LOAD_RESOURCE(amethyst_gl_resources_config_yaml, Global.dir_amethyst, config_file);
+        auto config_is_ptr = mainconfig_res.getIStreamPtr();
+        mainconfig = YAML::Load(*config_is_ptr);
+    }
 
-    opengl_setup();
+    // Choose runtimes, the command line comes before the configuration file
+    GraphicsRuntime graphics = compiled_graphics_runtimes().front();
+    lib::ComputeRuntime compute = lib::ComputeRuntime::Auto;
+    try {
+        const YAML::Node agl_yml = mainconfig["amethyst-gl"];
+        if (agl_yml && agl_yml["graphics"])
+            graphics = graphics_runtime_from_string(agl_yml["graphics"].as<string>());
+        if (agl_yml && agl_yml["compute"])
+            compute = lib::compute_runtime_from_string(agl_yml["compute"].as<string>());
 
-    //FIXME lib::cl_init();
+        const string graphics_option = "--graphics=";
+        const string compute_option  = "--compute=";
+        for (int i = 1; i < argc; i++) {
+            const string arg = argv[i];
+            if (arg.starts_with(graphics_option))
+                graphics = graphics_runtime_from_string(arg.substr(graphics_option.size()));
+            else if (arg.starts_with(compute_option))
+                compute = lib::compute_runtime_from_string(arg.substr(compute_option.size()));
+            else {
+                usage(argv[0]);
+                return (arg == "--help" || arg == "-h") ? EXIT_SUCCESS : EXIT_FAILURE;
+            }
+        }
+    } catch (const std::exception& ex) {
+        cout << ex.what() << endl;
+        return EXIT_FAILURE;
+    }
 
+    cout << "Initializing SDL...";
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        cout << "Couldn't initialize SDL: " << SDL_GetError() << endl;
+        return EXIT_FAILURE;
+    }
+    cout << "Success!" << endl;
+    atexit(SDL_Quit);
+
+    try {
+        Global.renderer = make_renderer(graphics, QUOTEME(AMETHYST_LONG_NAME), WIDTH, HEIGHT);
+    } catch (const std::exception& ex) {
+        cout << "Starting " << to_string(graphics) << " failed: " << ex.what() << endl;
+        return EXIT_FAILURE;
+    }
+    Global.mainwindow = Global.renderer->window();
+    Global.screen_x = WIDTH;
+    Global.screen_y = HEIGHT;
+    cout << "Drawing with " << to_string(graphics) << " on " << Global.renderer->device_name() << endl;
+
+    {
     // Create Instance of Amethyst Physics Engine
     Amethyst_GL client(Global.dir_amethyst);
-    
-    Resource mainconfig_res = LOAD_RESOURCE(amethyst_gl_resources_config_yaml, Global.dir_amethyst, config_file);
-    
-    auto config_is_ptr = mainconfig_res.getIStreamPtr();
-    YAML::Node mainconfig = YAML::Load(*config_is_ptr);
-    
+
     client.configure(mainconfig);
 
     // FIXME XXX network_setup();
@@ -191,9 +168,6 @@ int main(int argc, char* argv[])
 
     client.get_scene().fromYAML(scene);
 
-    // Check for errors
-    opengl_check_errors("bootstrap-asceneload");
-
 
 #if 0
     // This was for the Interplanetary Transport Network experiment.
@@ -214,20 +188,18 @@ int main(int argc, char* argv[])
                          r_step, v_step,
                          r_offset, v_offset);
 #endif
-    opengl_check_errors("bootstrap-bopencl");
     // Send Objects to GPU
     std::cout << "Size of Universe" << Global.universe.object_count() << std::endl;
     try {
-        Global.universe.cl_setup();
-        Global.universe.cl_copytogpu();
+        // Vulkan compute can use the same device as the graphics
+        Global.universe.compute_setup(compute, Global.renderer->vulkan_context());
     } catch (std::exception& ex)
     {
-        Global.log.add(std::string("Exception thrown during OpenCL Setup: ")+ ex.what());
+        Global.log.add(std::string("Exception thrown during compute setup: ")+ ex.what());
     }
 
-    //GravPotential test(client);
-    opengl_check_errors("bootstrap-bsimstats");
-    
+    GravPotential potential(client);
+
     // Create and add sim stats window
     UI_Window_ptr window = UI_Window_ptr(new UIW_SimStats(client, client.ui));
     client.ui.add(window);
@@ -235,12 +207,9 @@ int main(int argc, char* argv[])
     client.ui.add(window_view);
     
 
-    opengl_check_errors("bootstrap-bmain");
-    
     client.main_loop();
 
     modelmanager.clear();
-    textures_free();
     stars_free();
 
     //thread_stop_all();
@@ -248,10 +217,11 @@ int main(int argc, char* argv[])
     //module_manager.stop_all();
 
     module_manager.unload_all();
-    
-    SDL_GL_DestroyContext(Global.maincontext);
-    SDL_DestroyWindow(Global.mainwindow);
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+
+    // Vulkan compute may be using the device of the renderer, which has to go before the window does
+    Global.universe.compute_release();
+    Global.renderer.reset();
 
     SDL_Quit ();
     return EXIT_SUCCESS;

@@ -1,239 +1,153 @@
-
 #include "gravpotential.h"
-#include "lib/utility.h"
-#include "lib/cl.h"
-#include "lib/resource.h"
-#include "../opengl.h"
-#include "../shaderprog.h"
 #include "../global.h"
+
+#include "glm/gtc/matrix_transform.hpp"
+
 #include <boost/lexical_cast.hpp>
-#include <iostream>
-#include <fstream>
-#include <cmath>
+#include <chrono>
+#include <vector>
 
-#include "SDL3/SDL_keycode.h"
-
-DECLARE_RESOURCE(amethyst_gl_science_gravpotential_cl);
-DECLARE_RESOURCE(amethyst_gl_science_colorizer_frag);
-DECLARE_RESOURCE(amethyst_gl_science_fixed_vert);
+#include "SDL3/SDL_scancode.h"
 
 namespace amethyst::client {
 
-using namespace boost;
+using boost::lexical_cast;
 
-float get_seconds_elapsed(cl::Event& ev)
-{
-    cl_ulong start, end;
-    ev.getProfilingInfo(CL_PROFILING_COMMAND_END, &end);
-    ev.getProfilingInfo(CL_PROFILING_COMMAND_START, &start);
-    return (float)(end - start) * 1.0e-9f;
-}
-
+static constexpr double        PLANE_SIZE = 1.5e12;  // From the center to an edge
+static constexpr std::uint32_t SAMPLES    = 1024;    // Along each side of a square
 
 GravPotential::GravPotential(Amethyst_GL &amgl)
 : _amgl(amgl),
   _scon_update( _amgl.input->sig_kb[SDL_SCANCODE_Z].connect( [this](){ update(); } )),  // Setup Keyboard Shortcuts
+  _scon_toggle( _amgl.input->sig_kb[SDL_SCANCODE_X].connect( [this](){ render_toggle(); } )),
   _scon_inc_max( _amgl.input->sig_kb[SDL_SCANCODE_W].connect( [this](){ inc_max(); } )),
   _scon_dec_max( _amgl.input->sig_kb[SDL_SCANCODE_S].connect( [this](){ dec_max(); } )),
   _scon_inc_min( _amgl.input->sig_kb[SDL_SCANCODE_Q].connect( [this](){ inc_min(); } )),
   _scon_dec_min( _amgl.input->sig_kb[SDL_SCANCODE_A].connect( [this](){ dec_min(); } )),
   _scon_inc_scaler( _amgl.input->sig_kb[SDL_SCANCODE_E].connect( [this](){ inc_scaler(); } )),
   _scon_dec_scaler( _amgl.input->sig_kb[SDL_SCANCODE_D].connect( [this](){ dec_scaler(); } )),
-  _scon_render( _amgl.sig_render_scene.connect( [this](const auto& ref){ render(ref); } )),  // Add to Render List
-  _texname(0),
+  _scon_render( _amgl.sig_render_scene.connect( [this](const auto& ref, const auto& matrii){ render(ref, matrii); } )),  // Add to Render List
+  _center(0.0),
+  _visible(false),
   _shader_min(20.0f),
   _shader_max(29.0f),
-  _shader_scaler(0.01f),
-  //_shader_min(0),
-  //_shader_max(3.93122e12),
-  _shader_min_loc(0),
-  _shader_max_loc(0),
-  _grid_x(16384),
-  _grid_y(16384)
+  _shader_scaler(0.01f)
 {
-    //std::string log = "Module: science_potplane Activating...";
-    const std::string log = "Module: science_potplace is broken."; //FIXME
-    Global.log.add(log);
-   
-   auto init = std::initializer_list<double>({ 1.5e12, 1.5e12, 0, 0,
-                                              -1.5e12, 1.5e12, 0, 0,
-			                      -1.5e12,-1.5e12, 0, 0,
-					       1.5e12,-1.5e12, 0, 0});
-   std::copy(init.begin(), init.end(), _potential_plane);
- 
-    //_potential_plane = { 1.5e12, 0.75e12, 0,
-    //                           0, 0.75e12, 0,
-    //                           0,-0.75e12, 0,
-    //                      1.5e12,-0.75e12, 0};
-    
-    std::cout << "Grid Density: " << fabs(_potential_plane[0]-_potential_plane[4])/(double)_grid_x << std::endl;
+}
 
-    // Setup plane bounds
-    _cl_buf_plane_corners = cl::Buffer(lib::amethyst_cl_context, CL_MEM_READ_ONLY, sizeof(_potential_plane), NULL, NULL);
+GravPotential::Level
+GravPotential::create_level(lib::ComputeBackend& compute, const glm::dvec2& center, double size, double hole) const
+{
+    // The first row of samples runs from corner 0 to corner 1
+    const lib::PotentialPlane plane = {
+        .corners = {lib::Cartesian_Vector(center.x + size, center.y + size, 0.0),
+                    lib::Cartesian_Vector(center.x - size, center.y + size, 0.0),
+                    lib::Cartesian_Vector(center.x - size, center.y - size, 0.0),
+                    lib::Cartesian_Vector(center.x + size, center.y - size, 0.0)},
+        .width  = SAMPLES,
+        .height = SAMPLES};
 
-    // Load kernel
-    kern_pot = lib::cl_loadkernel( LOAD_RESOURCE(amethyst_gl_science_gravpotential_cl, std::string(), "gravpotential.cl") , "gravpotential");
+    std::vector<float> potential(static_cast<std::size_t>(SAMPLES)*SAMPLES);
+    compute.potential(plane, potential);
 
-    glDisable( GL_TEXTURE_2D );
-    glEnable( GL_TEXTURE_RECTANGLE_ARB );
-
-    // Allocate space for GL texture
-    glGenTextures(1, &_texname );
-
-    // select our current texture and initialize
-    glBindTexture(GL_TEXTURE_RECTANGLE_ARB, _texname );
-    glTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_WRAP_S, GL_CLAMP);
-    glTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_WRAP_T, GL_CLAMP);
-
-    glTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-
-    glTexImage2D(GL_TEXTURE_RECTANGLE_ARB, 0, GL_R32F, _grid_x, _grid_y, 0, GL_LUMINANCE, GL_FLOAT, NULL);
-
-    // Make CL texture fom GL one
-    try {
-      _cl_tex = cl::ImageGL( lib::amethyst_cl_context, CL_MEM_WRITE_ONLY, GL_TEXTURE_RECTANGLE_ARB, 0, _texname, NULL);
-    }
-    catch(cl::Error& e)
+    std::vector<glm::vec3> positions;
+    std::vector<glm::vec2> texcoords;
+    const auto add_rectangle = [&](const glm::dvec2& min, const glm::dvec2& max)
     {
-      std::cout << "ERROR:" << e.what() << "(" << lib::oclErrorString(e.err()) << ")" << std::endl;
-      throw e;
+        for (const glm::dvec2 corner : {glm::dvec2(0, 0), glm::dvec2(1, 0), glm::dvec2(0, 1),
+                                        glm::dvec2(1, 0), glm::dvec2(1, 1), glm::dvec2(0, 1)})
+        {
+            const glm::dvec2 position = glm::mix(min, max, corner);
+            positions.emplace_back(position - _center, 0.0);
+            texcoords.emplace_back((center + size - position)/(2.0*size));
+        }
+    };
+
+    const glm::dvec2 outer_min = center - size,  outer_max = center + size;
+    const glm::dvec2 inner_min = _center - hole, inner_max = _center + hole;
+    if (hole > 0.0)
+    {
+        add_rectangle(outer_min, {outer_max.x, inner_min.y});
+        add_rectangle({outer_min.x, inner_max.y}, outer_max);
+        add_rectangle({outer_min.x, inner_min.y}, {inner_min.x, inner_max.y});
+        add_rectangle({inner_max.x, inner_min.y}, {outer_max.x, inner_max.y});
     }
+    else
+        add_rectangle(outer_min, outer_max);
 
-    glDisable( GL_TEXTURE_RECTANGLE_ARB );
-    glEnable( GL_TEXTURE_2D );
-
-    //Load Shaders
-    _shaderprog = std::make_shared<ShaderProgram>(LOAD_RESOURCE(amethyst_gl_science_fixed_vert, std::string(), "fixed.vert"),
-                                                  LOAD_RESOURCE(amethyst_gl_science_colorizer_frag, std::string(), "colorizer.frag"));
-
-    //Get handles to shader parameters
-    _shaderprog->use();
-    _shader_min_loc = glGetUniformLocation(_shaderprog->getHandle(), "data_min");
-    GLenum err = glGetError();
-    if(err)
-      std::cout << "OpenGL ERROR (glGetUniformLocation(shaderProgram, data_min): " << err << std::endl;
-
-    _shader_max_loc = glGetUniformLocation(_shaderprog->getHandle(), "data_max");
-    err = glGetError();
-    if(err)
-      std::cout << "OpenGL ERROR (glGetUniformLocation(shaderProgram, data_max): " << err << std::endl;
-
-    set_min(_shader_min);
-    set_max(_shader_max);
-    glUseProgram(0);
+    return {Global.renderer->create_mesh(Pipeline::Colormap, {positions, texcoords}),
+            Global.renderer->create_texture(TextureFormat::R32F, SAMPLES, SAMPLES, potential.data(), false)};
 }
 
 void GravPotential::update()
 {
-    glFinish();
-    
-    std::cout << "Amethyst GravPotential: Running Kernel!" << std::endl;
-    Global.log.add("Generating pot plane ( " + lexical_cast<std::string>(_grid_x) + " x " + lexical_cast<std::string>(_grid_y) + " )  (" + lexical_cast<std::string>(Global.universe.object_count()) + " Objects)");
-    
-    int gpu_id = 0;
-    cl::Event send_event, kernel_event;
-    const cl::CommandQueue queue(lib::amethyst_cl_context, lib::cl_devices[gpu_id], CL_QUEUE_PROFILING_ENABLE, NULL);
-    const std::vector<cl::Memory> mem_objects;
-    std::vector<cl::Event> wait_queue;
+    lib::ComputeBackend* compute = Global.universe.compute();
+    if (!compute)
+    {
+        Global.log.add("The potential plane needs a compute runtime, but none could be started.");
+        return;
+    }
 
-    std::cout << "Size of Potential Plane: " << sizeof(_potential_plane) << std::endl;
-    
-    // Send Corner Information to GPU
-    queue.enqueueWriteBuffer(_cl_buf_plane_corners, CL_FALSE, 0, sizeof(_potential_plane), _potential_plane, NULL, &send_event);
-    wait_queue.push_back(send_event);
+    // Each square is a quarter the size of the previous one, until it's about as large as what the camera sees
+    const double distance = _amgl.get_scene().get_camera().getDistance();
+    std::vector<double> sizes = {PLANE_SIZE};
+    while (sizes.back() > 2.0*distance)
+        sizes.push_back(sizes.back()/4.0);
 
-    // Aquire GL Buffer
-    //FIXME mem_objects.push_back(_cl_tex);
-    //FIXME queue.enqueueAcquireGLObjects(&mem_objects);
+    Global.log.add("Generating pot plane ( " + lexical_cast<std::string>(sizes.size()) + " x " + lexical_cast<std::string>(SAMPLES) + " x " + lexical_cast<std::string>(SAMPLES) + " )  (" + lexical_cast<std::string>(Global.universe.object_count()) + " Objects)");
 
-    // Set Kernel Arguments
-    kern_pot.setArg(0, (unsigned int)Global.universe.object_count());
-    kern_pot.setArg(1, Global.universe._cl_buf_mass);
-    kern_pot.setArg(2, Global.universe._current.location);
-    kern_pot.setArg(3, _cl_buf_plane_corners);
-    kern_pot.setArg(4, (unsigned int)_grid_x);
-    //FIXME kern_pot.setArg(5, _cl_tex);
+    try
+    {
+        const auto start = std::chrono::steady_clock::now();
 
-    //Execute Kernel
-    queue.enqueueNDRangeKernel(kern_pot, cl::NullRange, cl::NDRange(_grid_x,_grid_y), cl::NullRange, &wait_queue, &kernel_event);
-    queue.finish();
+        // Everything has to fit in the largest square
+        const double limit = (sizes.size() > 1) ? PLANE_SIZE - sizes[1] : 0.0;
+        const lib::Cartesian_Vector& viewed = Global.obj_view->location;
 
-    //Release GL Buffer
-    //FIXME queue.enqueueReleaseGLObjects(&mem_objects);
+        _levels.clear();
+        _center = glm::clamp(glm::dvec2(viewed.x, viewed.y), -limit, limit);
+        for (std::size_t i = 0; i < sizes.size(); i++)
+            _levels.push_back(create_level(*compute, (i == 0) ? glm::dvec2(0.0) : _center, sizes[i],
+                                           (i + 1 < sizes.size()) ? sizes[i + 1] : 0.0));
+        _visible = true;
 
-    const std::string msg = "Finished. Elapsed: " + lexical_cast<std::string>(get_seconds_elapsed(kernel_event)) + " (s)";
-    Global.log.add(msg);
-    std::cout << "Amethyst GravPotential: Kernel Finished?" << std::endl;
-    //queue.finish();
-
+        const std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
+        Global.log.add("Finished. Elapsed: " + lexical_cast<std::string>(elapsed.count()) + " (s)");
+    }
+    catch (const std::exception& e)
+    {
+        _levels.clear();
+        Global.log.add(std::string("Generating the potential plane failed: ") + e.what());
+    }
 }
 
 void GravPotential::render_toggle()
 {
-    //_scon_render.blocked();
+    _visible = !_visible;
 }
 
-void GravPotential::render(const lib::Cartesian_Vector& reference)
+void GravPotential::render(const lib::Cartesian_Vector& reference, const PVMatrix& matrii)
 {
-    const bool texture_smooth = false;
+    if (!_visible)
+        return;
 
-    //glDisable( GL_TEXTURE_2D );
-    glDisable( GL_LIGHTING );
-    glDisable( GL_BLEND );
-    glEnable( GL_TEXTURE_RECTANGLE_ARB );
+    const glm::dmat4 m_view = glm::translate(matrii.view, glm::dvec3(_center.x - reference.x, _center.y - reference.y, -reference.z));
 
-    // Switch Shader and set boounds
-    _shaderprog->use();
-    //set_min(_shader_min);
-    //set_max(_shader_max);
-    
-    glBindTexture( GL_TEXTURE_RECTANGLE_ARB, _texname);
-    glTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_MAG_FILTER, texture_smooth?GL_LINEAR:GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_RECTANGLE_ARB, GL_TEXTURE_MIN_FILTER, texture_smooth?GL_LINEAR:GL_NEAREST);
-
-    glPushMatrix();
-    const lib::Cartesian_Vector location;
-    const lib::Cartesian_Vector temp = location - reference;
-    // Move to object location
-    glTranslated(temp.x, temp.y, temp.z);
-
-    // Render
-    glDisable(GL_CULL_FACE);
-    glBegin( GL_QUADS );
-    glTexCoord2d(0.0     ,0.0    ); glVertex3dv(&_potential_plane[0]);
-    glTexCoord2d(_grid_x ,0.0    ); glVertex3dv(&_potential_plane[4]);
-    glTexCoord2d(_grid_x ,_grid_y); glVertex3dv(&_potential_plane[8]);
-    glTexCoord2d(0.0     ,_grid_y); glVertex3dv(&_potential_plane[12]);
-    glEnd();
-    glEnable(GL_CULL_FACE);
-
-    
-
-    glPopMatrix();
-
-    glUseProgram(0);
-
-    glDisable( GL_TEXTURE_RECTANGLE_ARB );
-    glEnable( GL_BLEND );
-    glEnable( GL_LIGHTING );
-    //glEnable( GL_TEXTURE_2D );
+    ColormapUniforms uniforms;
+    uniforms.mvp      = Global.renderer->mvp(matrii.proj, m_view);
+    uniforms.data_min = _shader_min;
+    uniforms.data_max = _shader_max;
+    for (const auto& level : _levels)
+        Global.renderer->draw(Pipeline::Colormap, Topology::Triangles, *level.mesh, uniforms, level.texture.get());
 }
 
 
 void GravPotential::set_min(float bound)
 {
-    _shaderprog->use();
     _shader_min = bound;
-    glUniform1f(_shader_min_loc, _shader_min);
-    GLenum err = glGetError();
-    if(err)
-      std::cout << "OpenGL ERROR (glUniform1f(shader_data_min_loc, shader_data_min)): " << err << std::endl;
-
-    std::cout << "Set min: " << bound << std::endl;
-    glUseProgram(0);
+    Global.log.add("Potential plane lower bound: " + lexical_cast<std::string>(bound));
 }
-//float GravPotential::get_lower_bound();
+
 void GravPotential::inc_min()
 {
   set_min(_shader_min + _shader_scaler);
@@ -245,17 +159,10 @@ void GravPotential::dec_min()
 
 void GravPotential::set_max(float bound)
 {
-    _shaderprog->use();
     _shader_max = bound;
-    glUniform1f(_shader_max_loc, _shader_max);
-    GLenum err = glGetError();
-    if(err)
-      std::cout << "OpenGL ERROR (glUniform1f(shader_data_max_loc, shader_data_max)): " << err << std::endl;
-
-    std::cout << "Set max: " << bound << std::endl;
-    glUseProgram(0);
+    Global.log.add("Potential plane upper bound: " + lexical_cast<std::string>(bound));
 }
-//float GravPotential::get_higher_bound();
+
 void GravPotential::inc_max()
 {
   set_max(_shader_max + _shader_scaler);
@@ -263,11 +170,6 @@ void GravPotential::inc_max()
 void GravPotential::dec_max()
 {
   set_max(_shader_max - _shader_scaler);
-}
-
-float GravPotential::get_scaler()
-{
-  return _shader_scaler;
 }
 
 void GravPotential::inc_scaler()

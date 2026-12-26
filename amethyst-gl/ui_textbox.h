@@ -2,11 +2,8 @@
 #define AMETHYST_UI_TEXTBOX_H
 
 #include "ui_widget.h"
-#include "shaderprog.h"
-#include "shaderprog_uifont.h"
+#include "font.h"
 #include "lib/types.h"
-#include "FTGLTextHandle.h"
-#include "FTFont.h"
 
 namespace amethyst {
 namespace client {
@@ -15,7 +12,7 @@ class UI_TextBox : public UI_Widget
 {
   public:
     typedef std::shared_ptr<UI_TextBox> sptr;
-    UI_TextBox(ftgl::FTFont &font, ShaderProgramFont::sptr shader);
+    explicit UI_TextBox(const Font &font);
     ~UI_TextBox() override;
 
     void render(const TransMatrix& proj, const TransMatrix& mat) override;
@@ -26,9 +23,8 @@ class UI_TextBox : public UI_Widget
     std::string _text;
 
   private:
-    ShaderProgramFont::sptr _shaderptr;
-    ftgl::FTFont &_font;
-    ftgl::TextHandle _titlehdl;
+    const Font &_font;
+    TextGeometry _geometry;
 };
 
 } // namespace client

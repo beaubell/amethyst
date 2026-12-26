@@ -16,7 +16,6 @@ __global::__global()
     fov      =     40;
 
     mainwindow = nullptr;
-    maincontext = nullptr;
 
     screen_x = 1024;
     screen_y = 640;

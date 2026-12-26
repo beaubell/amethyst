@@ -26,6 +26,8 @@ class Ship : public Object
     ~Ship() override;
 
     void iterate(const double &time) override;
+    void iterate_attitude(const double &time) override;
+    Cartesian_Vector thrust() const override;
 
     void set_throttle(const float &position);
     void set_thrust_x(const float &position);
@@ -43,8 +45,6 @@ class Ship : public Object
     float thrust_roll_pos_;
     float thrust_pitch_pos_;
     float thrust_yaw_pos_;
-
-    Cartesian_Vector thrust_;
 };
 
 } // namespace amethyst::lib

@@ -39,10 +39,10 @@ class TCP_Connection
    public:
     typedef std::shared_ptr<TCP_Connection> sptr;
 
-    TCP_Connection(boost::asio::io_service& io_service,
+    TCP_Connection(boost::asio::io_context& io_context,
                    Connection_Manager& manager,
                    lib::FileManifest& manifest)
-       : socket_(io_service),
+       : socket_(io_context),
          connection_manager_(manager),
          manifest_(manifest),
          client_login_attempts(0)
